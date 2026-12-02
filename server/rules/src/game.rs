@@ -524,7 +524,7 @@ impl Game {
     /// The friendly robber spares opponents who are far behind. Only the
     /// points everyone can see count, so hidden cards cannot give a player away.
     fn is_protected(&self, thief: usize, player: usize) -> bool {
-        self.settings.friendly_robber && player != thief && self.players[player].victory_points <= FRIENDLY_ROBBER_MAX_POINTS
+        self.settings.friendly_robber && player != thief && self.players[player].victory_points < FRIENDLY_ROBBER_MAX_POINTS
     }
 
     /// The colors with a building on a corner of the hex.
