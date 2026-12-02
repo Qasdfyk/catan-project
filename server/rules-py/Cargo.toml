@@ -1,0 +1,16 @@
+[package]
+name = "catan-rules-py"
+version = "0.1.0"
+description = "Python bindings of catan-rules, for the differential test against game.py."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "catan_rules"
+crate-type = ["cdylib"]
+
+[dependencies]
+catan-rules.workspace = true
+pyo3 = { version = "0.30", features = ["extension-module"] }
+serde_json.workspace = true

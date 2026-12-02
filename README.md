@@ -99,6 +99,9 @@ browser ── /api ──▶ FastAPI (rules, rooms) ──▶ Redis (state, loc
   stream with a consumer group, so several instances can share them and seats are resumed
   after a restart.
 - **frontend/** (React, TypeScript, SVG) renders the state and the legal moves it receives.
+- **server/** (Rust) holds the same rules as `backend/app/models`, checked against them move by
+  move. It reads and writes the same saved state and game records, and is the first part of
+  moving the backend to Rust ([server/README.md](server/README.md)).
 
 Each seat has a secret token, kept in `sessionStorage`, so every tab is a separate player.
 The token is checked on every action. Other players only ever see seat numbers and card
