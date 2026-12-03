@@ -133,8 +133,9 @@ impl Rooms {
 
     /// Takes a free seat, or returns to one by name if nobody is connected to it.
     pub async fn join_room(&self, room_id: &str, name: &str) -> Result<Session> {
+        // An unknown room is refused before the lock, so a mistyped link costs no lock round trip
+        let mut room = self.load_room(room_id).await?;
         self.locked(room_id, async {
-            let mut room = self.load_room(room_id).await?;
             let token = new_token();
             let session = |seat| Session { room_id: room_id.to_string(), token: token.clone(), seat };
 
