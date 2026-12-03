@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs every check before a merge. GitHub Actions is off for this repository, so this is the CI.
 #
-#   scripts/check.sh          lint and tests of the backend, gateway and frontend
+#   scripts/check.sh          lint and tests of the backend, Rust rules, gateway and frontend
 #   scripts/check.sh --e2e    also plays a game in a browser against 3 hard bots
 #
 # Needs what scripts/dev.sh needs. Backend tests use Redis on localhost:6379, started here if absent,
@@ -17,6 +17,16 @@ fi
 
 step backend
 (cd "$root/backend" && .venv/bin/ruff check . && .venv/bin/python -m pytest -q --cov=app --cov-report=term --cov-fail-under=90)
+
+step rust
+# rustup installs into the home directory, which a non-login shell may not have on its PATH
+export PATH="$HOME/.cargo/bin:$PATH"
+export PYO3_PYTHON="$(realpath "$root/backend/.venv/bin/python")"
+"$root/backend/.venv/bin/ruff" check --config "$root/backend/ruff.toml" "$root/server"
+(cd "$root/server" && cargo fmt --check && cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --release -p catan-rules)
+"$root/server/scripts/pymodule.sh"
+# A short differential run against game.py; server/README.md has the long one
+(cd "$root" && backend/.venv/bin/python server/difftest.py --games 6 --max-records 20)
 
 step gateway
 cd "$root/gateway"

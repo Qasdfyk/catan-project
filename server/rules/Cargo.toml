@@ -1,0 +1,15 @@
+[package]
+name = "catan-rules"
+version = "0.1.0"
+description = "The rules of the platform's game: the same game as backend/app/models, checked against it move by move."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+indexmap.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
