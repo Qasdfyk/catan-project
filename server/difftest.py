@@ -72,7 +72,7 @@ def first_difference(a, b, path="$"):
     if isinstance(a, list) and isinstance(b, list):
         if len(a) != len(b):
             return f"{path} (length {len(a)} vs {len(b)}): {a} vs {b}"
-        for i, (x, y) in enumerate(zip(a, b)):
+        for i, (x, y) in enumerate(zip(a, b, strict=True)):
             found = first_difference(x, y, f"{path}[{i}]")
             if found:
                 return found

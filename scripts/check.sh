@@ -22,6 +22,7 @@ step rust
 # rustup installs into the home directory, which a non-login shell may not have on its PATH
 export PATH="$HOME/.cargo/bin:$PATH"
 export PYO3_PYTHON="$(realpath "$root/backend/.venv/bin/python")"
+"$root/backend/.venv/bin/ruff" check --config "$root/backend/ruff.toml" "$root/server"
 (cd "$root/server" && cargo fmt --check && cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --release -p catan-rules)
 "$root/server/scripts/pymodule.sh"
 # A short differential run against game.py; server/README.md has the long one
