@@ -2,9 +2,12 @@
 # Runs the whole game locally without Docker. Ctrl+C stops everything.
 #
 #   scripts/dev.sh
+#   SERVER=rust scripts/dev.sh    the game server from server/ instead of the FastAPI backend
 #
-# Needs redis-server, Go, Node and backend/.venv. Ports can be moved with
-# REDIS_PORT, BACKEND_PORT, GATEWAY_PORT and FRONTEND_PORT.
+# Needs redis-server, Go, Node and backend/.venv (and cargo for SERVER=rust).
+# Ports can be moved with REDIS_PORT, BACKEND_PORT, GATEWAY_PORT and FRONTEND_PORT.
+# Both servers keep the same API, Redis keys and record files, so the rest of
+# the stack does not know which one runs.
 #
 # Expert bots search with catan_expert from catan-analysis-engine. If that repo
 # is built next to this one (or CATAN_ENGINE points to it), they use it;
@@ -45,13 +48,23 @@ wait_for() {
 }
 
 (cd "$root/gateway" && go build -o "$bin/gateway" ./cmd/gateway && go build -o "$bin/bots" ./cmd/bots)
+server="${SERVER:-python}"
+if [[ "$server" == rust ]]; then
+    # rustup installs into the home directory, which a non-login shell may not have on its PATH
+    (cd "$root/server" && PATH="$HOME/.cargo/bin:$PATH" cargo build -q --release -p catan-server)
+fi
 
 redis-server --port "$redis_port" --save '' --appendonly no > "$logs/redis.log" 2>&1 &
 pids+=($!)
 
-(cd "$root/backend" && exec .venv/bin/uvicorn app.main:app --port "$backend_port" --workers "${BACKEND_WORKERS:-2}" --log-level warning) > "$logs/backend.log" 2>&1 &
+# Started inside backend/ either way, so records land in the same backend/records
+if [[ "$server" == rust ]]; then
+    (cd "$root/backend" && PORT="$backend_port" RUST_LOG="${RUST_LOG:-warn}" exec "$root/server/target/release/catan-server") > "$logs/backend.log" 2>&1 &
+else
+    (cd "$root/backend" && exec .venv/bin/uvicorn app.main:app --port "$backend_port" --workers "${BACKEND_WORKERS:-2}" --log-level warning) > "$logs/backend.log" 2>&1 &
+fi
 pids+=($!)
-wait_for backend "http://localhost:$backend_port/health"
+wait_for "backend ($server)" "http://localhost:$backend_port/health"
 
 PORT="$gateway_port" BACKEND_URL="http://localhost:$backend_port" "$bin/gateway" > "$logs/gateway.log" 2>&1 &
 pids+=($!)

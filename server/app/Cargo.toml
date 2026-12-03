@@ -1,0 +1,24 @@
+[package]
+name = "catan-server"
+version = "0.1.0"
+description = "The game server: rooms, sessions and the game state in Redis, on the catan-rules crate. Same HTTP API, Redis keys and event stream as backend/."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+axum = "0.8"
+base64 = "0.22"
+catan-rules.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+flate2 = "1"
+indexmap.workspace = true
+rand.workspace = true
+redis = { version = "1", default-features = false, features = ["tokio-comp", "connection-manager", "streams", "script"] }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "time"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+unicase = "2"

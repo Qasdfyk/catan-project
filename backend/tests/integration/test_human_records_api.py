@@ -14,8 +14,8 @@ from rooms_api import act, clear_bots, create_room, edit_game, join, play_to_the
 from test_rematch import about_to_win
 
 
-def shared_games():
-    directory = app.state.rooms.human_records.directory
+def shared_games(server):
+    directory = server.human_records_dir
     files = sorted(directory.glob("*.json.gz")) if directory.exists() else []
     return [json.loads(gzip.decompress(path.read_bytes())) for path in files]
 
@@ -46,7 +46,7 @@ async def test_lobby_shows_who_agreed(client):
 
 
 @pytest.mark.asyncio
-async def test_a_player_can_change_their_mind_in_the_lobby(client):
+async def test_a_player_can_change_their_mind_in_the_lobby(client, server):
     host, (bob,) = await lobby(client)
     await share(client, host)
     await share(client, bob)
@@ -54,11 +54,11 @@ async def test_a_player_can_change_their_mind_in_the_lobby(client):
 
     await start_and_finish(client, host)
 
-    assert shared_games() == []
+    assert shared_games(server) == []
 
 
 @pytest.mark.asyncio
-async def test_game_everyone_agreed_to_is_shared_anonymously(client):
+async def test_game_everyone_agreed_to_is_shared_anonymously(client, server):
     host, (bob,) = await lobby(client)
     await share(client, host)
     await share(client, bob)
@@ -66,7 +66,7 @@ async def test_game_everyone_agreed_to_is_shared_anonymously(client):
 
     stored = await play_to_the_end(client, host["room_id"], [host["token"], bob["token"]])
 
-    (shared,) = shared_games()
+    (shared,) = shared_games(server)
     assert [p["name"] for p in shared["players"]] == ["Player 1", "Player 2"]
     text = json.dumps(shared)
     for secret in ("Alice", "Bob", host["room_id"]):
@@ -78,20 +78,20 @@ async def test_game_everyone_agreed_to_is_shared_anonymously(client):
 
 
 @pytest.mark.asyncio
-async def test_one_person_who_did_not_answer_keeps_the_game_out(client):
+async def test_one_person_who_did_not_answer_keeps_the_game_out(client, server):
     host, (bob, _) = await lobby(client, guests=("Bob", "Carol"))
     await share(client, host)
     await share(client, bob)
 
     await start_and_finish(client, host)
 
-    assert shared_games() == []
+    assert shared_games(server) == []
     # The platform record is saved as before
-    assert app.state.rooms.records.path(host["room_id"]).exists()
+    assert (server.records_dir / f"{host['room_id']}.json.gz").exists()
 
 
 @pytest.mark.asyncio
-async def test_bots_need_no_answer(client):
+async def test_bots_need_no_answer(client, server):
     host = await create_room(client)
     await act(client, host["room_id"], host["token"], "add_bot")
     await share(client, host)
@@ -99,12 +99,12 @@ async def test_bots_need_no_answer(client):
     await start_and_finish(client, host)
     await clear_bots()
 
-    (shared,) = shared_games()
+    (shared,) = shared_games(server)
     assert [(p["name"], p["kind"]) for p in shared["players"]] == [("Player 1", "human"), ("Bot 2", "bot")]
 
 
 @pytest.mark.asyncio
-async def test_a_bot_taking_over_does_not_answer_for_the_player_who_left(client):
+async def test_a_bot_taking_over_does_not_answer_for_the_player_who_left(client, server):
     host, (bob,) = await lobby(client)
     await share(client, host)
     await act(client, host["room_id"], host["token"], "start_game")
@@ -114,7 +114,7 @@ async def test_a_bot_taking_over_does_not_answer_for_the_player_who_left(client)
     await act(client, host["room_id"], host["token"], "end_turn")
     await clear_bots()
 
-    assert shared_games() == []
+    assert shared_games(server) == []
 
 
 @pytest.mark.asyncio
@@ -139,7 +139,7 @@ async def test_the_answer_is_yes_or_no(client, answer):
 
 
 @pytest.mark.asyncio
-async def test_a_rematch_asks_again(client):
+async def test_a_rematch_asks_again(client, server):
     host, (bob,) = await lobby(client)
     await share(client, host)
     await share(client, bob)
@@ -150,19 +150,16 @@ async def test_a_rematch_asks_again(client):
     new_host = (await client.post(f"/api/rooms/{host['room_id']}/rematch", json={"token": host["token"]})).json()
     players = (await session(client, new_id, new_host["token"]))["public"]["players"]
 
-    assert len(shared_games()) == 1
+    assert len(shared_games(server)) == 1
     assert [p["shares_game"] for p in players] == [False, False]
 
 
 @pytest.mark.asyncio
-async def test_a_failed_shared_copy_does_not_stop_the_game(client, tmp_path):
+async def test_a_failed_shared_copy_does_not_stop_the_game(client, server):
     host = await create_room(client)
     await act(client, host["room_id"], host["token"], "add_bot")
     await share(client, host)
-    # A file where the directory should be makes every save fail
-    blocker = tmp_path / "blocked"
-    blocker.write_text("")
-    app.state.rooms.human_records.directory = blocker
+    server.break_disk("human")
 
     await start_and_finish(client, host)
 

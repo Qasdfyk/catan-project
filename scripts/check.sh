@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Runs every check before a merge. GitHub Actions is off for this repository, so this is the CI.
 #
-#   scripts/check.sh          lint and tests of the backend, Rust rules, gateway and frontend
-#   scripts/check.sh --e2e    also plays a game in a browser against 3 hard bots
+#   scripts/check.sh          lint and tests of the backend, Rust server, gateway and frontend
+#   scripts/check.sh --e2e    also plays a game in a browser against 3 hard bots, once on each game server
 #
 # Needs what scripts/dev.sh needs. Backend tests use Redis on localhost:6379, started here if absent,
 # in database 14, so a game running in scripts/dev.sh (database 0) is left alone.
@@ -23,7 +23,10 @@ step rust
 export PATH="$HOME/.cargo/bin:$PATH"
 export PYO3_PYTHON="$(realpath "$root/backend/.venv/bin/python")"
 "$root/backend/.venv/bin/ruff" check --config "$root/backend/ruff.toml" "$root/server"
-(cd "$root/server" && cargo fmt --check && cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --release -p catan-rules)
+(cd "$root/server" && cargo fmt --check && cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --release -p catan-rules -p catan-server)
+(cd "$root/server" && cargo build -q --release -p catan-server)
+# The same integration tests that ran on the FastAPI app above, now against the Rust server
+(cd "$root/backend" && CATAN_SERVER=rust .venv/bin/python -m pytest -q tests/integration)
 "$root/server/scripts/pymodule.sh"
 # A short differential run against game.py; server/README.md has the long one
 (cd "$root" && backend/.venv/bin/python server/difftest.py --games 6 --max-records 20)
@@ -47,14 +50,16 @@ fi
 step frontend
 (cd "$root/frontend" && npm run lint && npm test && npm run build)
 
-if [ "${1:-}" = "--e2e" ]; then
-    step end-to-end
+# Plays a whole game in a browser against 3 hard bots, with the given game server
+end_to_end() {
+    local server="$1"
+    step "end-to-end ($server server)"
     # Ports of their own, so a running scripts/dev.sh is not disturbed
     export REDIS_PORT=6390 BACKEND_PORT=8190 GATEWAY_PORT=8191 FRONTEND_PORT=5190 BOT_DELAY_MS=150
     # The test player shares the game; its copy must not land among real human games
     export HUMAN_RECORDS_DIR="$root/.logs/check/records-human"
     rm -rf "$HUMAN_RECORDS_DIR"
-    CATAN_LOGS="$root/.logs/check" "$root/scripts/dev.sh" > /dev/null 2>&1 &
+    SERVER="$server" CATAN_LOGS="$root/.logs/check" "$root/scripts/dev.sh" > /dev/null 2>&1 &
     stack=$!
     trap 'kill $stack 2>/dev/null; wait $stack 2>/dev/null || true' EXIT
     until curl -fs --noproxy '*' -m 1 -o /dev/null "http://localhost:$FRONTEND_PORT/"; do
@@ -64,6 +69,14 @@ if [ "${1:-}" = "--e2e" ]; then
     (cd "$root/e2e" && BASE_URL="http://localhost:$FRONTEND_PORT" PLAYERS=1 BOTS=3 BOT_LEVEL=hard npm test)
     shared=$(find "$HUMAN_RECORDS_DIR" -name '*.json.gz' 2>/dev/null | wc -l)
     [ "$shared" -eq 1 ] || { echo "expected 1 shared game in $HUMAN_RECORDS_DIR, found $shared" >&2; exit 1; }
+    kill $stack 2>/dev/null; wait $stack 2>/dev/null || true
+    trap - EXIT
+}
+
+if [ "${1:-}" = "--e2e" ]; then
+    # Both servers until the Rust one replaces FastAPI (server/README.md)
+    end_to_end python
+    end_to_end rust
 fi
 
 printf '\nAll checks passed.\n'

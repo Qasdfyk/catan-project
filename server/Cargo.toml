@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["rules", "rules-py"]
+members = ["app", "rules", "rules-py"]
 
 [workspace.package]
 edition = "2024"
