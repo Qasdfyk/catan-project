@@ -1,5 +1,3 @@
-from unittest.mock import patch
-
 import pytest
 import pytest_asyncio
 
@@ -16,13 +14,21 @@ NEAR = Hex(1, -1, 0)
 
 
 @pytest_asyncio.fixture
-async def clock(client):
+async def clock(client, server):
     """Stops the room clock at START; tests move it by setting `clock.now`."""
     class Clock:
-        now = START
+        @property
+        def now(self):
+            return self._now
 
-    app.state.rooms.clock = lambda: Clock.now
-    yield Clock
+        @now.setter
+        def now(self, value):
+            self._now = value
+            server.set_clock(value)
+
+    stopped = Clock()
+    stopped.now = START
+    yield stopped
     # Leftover rooms would keep the bot service of a running dev setup busy
     await app.state.redis.redis.delete(TURN_DEADLINES_KEY)
 
@@ -219,13 +225,13 @@ def setup_road(game):
 @pytest.mark.parametrize("prepare", [
     setup_road, roll_phase, main_phase_with_offer, discard_by_several, move_robber, steal, road_building,
 ])
-async def test_timeout_finishes_every_blocking_step(client, clock, prepare):
+async def test_timeout_finishes_every_blocking_step(client, server, clock, prepare):
     host, guests = await timed_room(client, players=("Bob", "Charlie"))
     room_id = host["room_id"]
     await edit_game(room_id, prepare)
     clock.now = START + 60
 
-    with patch("random.randint", side_effect=[2, 3]):
+    with server.next_dice([2, 3]):
         response = await time_out(client, room_id)
 
     assert response.json()["finished"] is True

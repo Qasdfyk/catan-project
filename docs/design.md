@@ -50,6 +50,17 @@ The backend keeps nothing in memory between requests. An action costs a Redis ro
 a deserialization, which puts one worker at about 185 actions per second, but any worker can serve any room, a crash loses nothing, and
 workers can be added without sticky sessions. For a turn-based game that is a good trade.
 
+## Two servers behind one contract
+
+`server/` is the game server rewritten in Rust (axum, tokio, redis-rs). It keeps every
+part of the contract the rest of the stack depends on: the HTTP API with its statuses and
+messages, the Redis keys and lock, the `catan:events` stream and the record files. The
+gateway, the bots, the frontend and the end-to-end test therefore do not know which server
+runs, and a room saved by one loads in the other. The contract is pinned by tests, not by
+documents: the rules by a differential test against `game.py`, the rooms by running the
+same integration tests against both servers (`CATAN_SERVER=rust`), and the whole stack by
+a browser game on each. Python stays the default until the two are measured side by side.
+
 ## Sessions
 
 A seat is identified by a secret token, checked on every action, so taking a seat over ends

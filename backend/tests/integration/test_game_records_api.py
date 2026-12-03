@@ -18,7 +18,7 @@ async def download(client, room_id):
 
 
 @pytest.mark.asyncio
-async def test_finished_game_downloads_and_replays(client):
+async def test_finished_game_downloads_and_replays(client, server):
     host, guest = await started_room(client)
     room_id = host["room_id"]
 
@@ -36,13 +36,13 @@ async def test_finished_game_downloads_and_replays(client):
 
 
 @pytest.mark.asyncio
-async def test_saved_record_leaves_redis_and_outlives_the_room(client):
+async def test_saved_record_leaves_redis_and_outlives_the_room(client, server):
     host, guest = await started_room(client)
     room_id = host["room_id"]
     await play_to_the_end(client, room_id, [host["token"], guest["token"]], seed=5)
 
     assert await app.state.redis.load_record(room_id) is None
-    assert app.state.rooms.records.path(room_id).exists()
+    assert (server.records_dir / f"{room_id}.json.gz").exists()
 
     # Redis forgets the room after a day; the file stays
     await app.state.redis.redis.delete(f"room:{room_id}", f"game:{room_id}")
@@ -114,14 +114,11 @@ async def test_bot_seats_are_marked(client):
 
 
 @pytest.mark.asyncio
-async def test_failed_save_still_ends_the_game(client, monkeypatch):
+async def test_failed_save_still_ends_the_game(client, server):
     host, guest = await started_room(client)
     room_id = host["room_id"]
 
-    def broken_disk(*_):
-        raise OSError("disk full")
-
-    monkeypatch.setattr(app.state.rooms.records, "save", broken_disk)
+    server.break_disk("records")
     await play_to_the_end(client, room_id, [host["token"], guest["token"]], seed=5)
 
     room = await app.state.redis.get_room(room_id)
@@ -131,22 +128,18 @@ async def test_failed_save_still_ends_the_game(client, monkeypatch):
     assert (await app.state.redis.load_record(room_id))["result"] is None
 
 
-def broken_disk(*_):
-    raise OSError("disk full")
-
-
-async def finish_without_saving(client, monkeypatch, seed=5):
+async def finish_without_saving(client, server, seed=5):
     host, guest = await started_room(client)
     room_id = host["room_id"]
-    with monkeypatch.context() as patch:
-        patch.setattr(app.state.rooms.records, "save", broken_disk)
-        stored = await play_to_the_end(client, room_id, [host["token"], guest["token"]], seed=seed)
+    server.break_disk("records")
+    stored = await play_to_the_end(client, room_id, [host["token"], guest["token"]], seed=seed)
+    server.fix_disk("records")
     return host, stored
 
 
 @pytest.mark.asyncio
-async def test_download_retries_a_failed_save(client, monkeypatch):
-    host, stored = await finish_without_saving(client, monkeypatch)
+async def test_download_retries_a_failed_save(client, server):
+    host, stored = await finish_without_saving(client, server)
     room_id = host["room_id"]
 
     response = await download(client, room_id)
@@ -154,15 +147,15 @@ async def test_download_retries_a_failed_save(client, monkeypatch):
     assert response.status_code == 200
     assert fingerprint(replay(response.json())) == fingerprint(stored)
     assert (await app.state.redis.get_room(room_id))["record_saved"]
-    assert app.state.rooms.records.path(room_id).exists()
+    assert (server.records_dir / f"{room_id}.json.gz").exists()
     assert await app.state.redis.load_record(room_id) is None
 
 
 @pytest.mark.asyncio
-async def test_download_serves_the_record_while_the_disk_still_fails(client, monkeypatch):
-    host, stored = await finish_without_saving(client, monkeypatch)
+async def test_download_serves_the_record_while_the_disk_still_fails(client, server):
+    host, stored = await finish_without_saving(client, server)
     room_id = host["room_id"]
-    monkeypatch.setattr(app.state.rooms.records, "save", broken_disk)
+    server.break_disk("records")
 
     response = await download(client, room_id)
 
@@ -176,29 +169,27 @@ async def test_download_serves_the_record_while_the_disk_still_fails(client, mon
 
 
 @pytest.mark.asyncio
-async def test_rematch_retries_a_failed_save(client, monkeypatch):
-    host, stored = await finish_without_saving(client, monkeypatch)
+async def test_rematch_retries_a_failed_save(client, server):
+    host, stored = await finish_without_saving(client, server)
     room_id = host["room_id"]
 
     assert (await act(client, room_id, host["token"], "rematch")).status_code == 200
 
     assert (await app.state.redis.get_room(room_id))["record_saved"]
-    assert app.state.rooms.records.path(room_id).exists()
+    assert (server.records_dir / f"{room_id}.json.gz").exists()
 
 
 @pytest.mark.asyncio
-async def test_parallel_downloads_save_once(client, monkeypatch):
-    host, stored = await finish_without_saving(client, monkeypatch)
+async def test_parallel_downloads_save_once(client, server):
+    host, stored = await finish_without_saving(client, server)
     room_id = host["room_id"]
-    saves = []
-    real_save = app.state.rooms.records.save
-    monkeypatch.setattr(app.state.rooms.records, "save", lambda *args: (saves.append(1), real_save(*args)))
+    saves = server.saves("records")
 
     responses = await asyncio.gather(*(download(client, room_id) for _ in range(5)))
 
     assert [r.status_code for r in responses] == [200] * 5
     assert len({r.text for r in responses}) == 1
-    assert len(saves) == 1
+    assert server.saves("records") == saves + 1
 
 
 @pytest.mark.asyncio

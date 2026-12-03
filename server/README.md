@@ -1,16 +1,66 @@
-# server: the game's rules in Rust
+# server: the game server in Rust
 
-The rules of `backend/app/models/game.py`, rewritten in Rust as the first step of
-moving the backend there. Nothing runs on them yet: the FastAPI backend still serves
-every game. The next step is an HTTP server on top of this crate with the same API,
-Redis keys and event stream, so the gateway, the bots and the frontend do not change.
+The game server rewritten in Rust: the rules of `backend/app/models/game.py` and the
+rooms of `backend/app/services/room_service.py`. It keeps the FastAPI backend's contract,
+so the gateway, the bots, the frontend and the end-to-end test work with either: the same
+HTTP API, the same Redis keys, the same `catan:events` stream and the same record files.
+
+    SERVER=rust scripts/dev.sh
+
+The FastAPI backend stays the default until both are measured side by side
+(`benchmarks/run.sh`, the next step). Until then `scripts/check.sh --e2e` plays a game on each.
 
 | Crate | What |
 | --- | --- |
 | `rules/` (`catan-rules`) | The rules, the saved state, the views each seat gets, game records |
+| `app/` (`catan-server`) | The HTTP server: rooms, sessions, the room lock, the turn timer, records on disk |
 | `rules-py/` (`catan_rules` for Python) | Bindings for the differential test |
 
-## Why
+## The server
+
+axum on tokio, with one multiplexed Redis connection (`redis::aio::ConnectionManager`)
+shared by every request.
+
+| File | What |
+| --- | --- |
+| `app/src/api.rs` | Routes, JSON bodies, FastAPI-shaped errors, the internal key |
+| `app/src/rooms.rs` | Lobby, actions, rematch, turn timer, the commit path |
+| `app/src/room.rs` | The stored room and the views built from it, settings checks |
+| `app/src/store.rs` | Every Redis key and stream, the room lock |
+| `app/src/records.rs` | Record header and result, files on disk, anonymous copies |
+| `app/src/hooks.rs` | Test hooks (clock, dice, first player, broken disk), off unless `CATAN_TEST_HOOKS=1` |
+
+A change to a room goes the same way as in Python: take the room lock (`SET NX PX` with
+a random token, released by a Lua script that checks the token), load the room and the
+game, check the session token, apply, then commit: a new room version, the turn
+deadline, the state with its record events in one `MULTI`, the record file when the game
+ends, and one event on the stream. Two things differ on purpose:
+
+- **Each request's work runs in a task of its own** (`tokio::spawn`). When a client hangs
+  up, axum drops the handler's future at whatever `.await` it is in. Run inside the
+  handler, a commit could stop between saving the state and publishing the event, and the
+  lock would stay taken until it expires. A spawned task always runs to the end.
+- **A lock that expired before it was released is logged, not turned into a 503.** The
+  work under it is already saved; reporting a failure would make the client retry an
+  action that happened.
+
+### The same behaviour, checked
+
+The integration tests in `backend/tests/integration` (136 of them: lobby, bots, rematch,
+turn timer, records, the human dataset) talk to the server only over HTTP and Redis, so
+they run against both:
+
+    backend/.venv/bin/python -m pytest backend/tests/integration
+    CATAN_SERVER=rust backend/.venv/bin/python -m pytest backend/tests/integration
+
+Against Rust each test starts its own `catan-server` with fresh record directories. What
+the Python tests did by swapping functions inside the process (a fixed clock, fixed dice,
+a disk that fails), the Rust server reads from Redis keys under `test:hooks:` when
+`CATAN_TEST_HOOKS=1` (`app/src/hooks.rs`). Games the Rust server records are replayed by
+Python's `game_record.replay`, and every state it saves is loaded by Python's serializer,
+so the two implementations check each other's files too.
+
+## Why Rust for the rules
 
 A profile of one action in the backend, without Redis (3,700 actions of random games):
 about 2.4 ms of CPU, 80% of it the rules and the legal moves of every seat. Corners
@@ -70,5 +120,6 @@ everything else together; the views are now structs that serde writes straight t
 ## Checks
 
 `scripts/check.sh` runs `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests
-(self-play through JSON at every step, time-outs, record replay, topology) and a short
-differential run.
+(self-play through JSON at every step, time-outs, record replay, topology, settings and
+record files), a short differential run, the integration tests against the Rust server,
+and with `--e2e` a whole game in a browser on each server.

@@ -23,7 +23,7 @@ import sys
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from app.models.board import Board
+from app.models.board import Board, ResourceType
 from app.models.game import GameState
 from app.models.player import DevCard, PlayerColor
 from app.models.settings import GameSettings
@@ -172,6 +172,9 @@ def fingerprint(game: GameState) -> Dict[str, Any]:
     del data["log"]
     for player in data["players"]:
         del player["id"]
+        # A hand is a Counter, which leaves out cards never held; the Rust
+        # server writes every resource. Both mean the same hand.
+        player["resources"] = {r.value: player["resources"].get(r.value, 0) for r in ResourceType if r != ResourceType.DESERT}
     return data
 
 
