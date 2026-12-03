@@ -13,4 +13,5 @@ crate-type = ["cdylib"]
 [dependencies]
 catan-rules.workspace = true
 pyo3 = { version = "0.30", features = ["extension-module"] }
+rand.workspace = true
 serde_json.workspace = true

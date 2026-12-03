@@ -5,6 +5,7 @@
 //! the shared key in `X-Internal-Key`.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::rejection::JsonRejection;
 use axum::extract::{FromRequest, Path, Request, State};
@@ -17,6 +18,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+use crate::admission::Admission;
 use crate::error::{AppError, Result};
 use crate::room::clean_name;
 use crate::rooms::{Rooms, Session};
@@ -146,7 +148,8 @@ async fn not_found() -> (StatusCode, Json<Value>) {
     (StatusCode::NOT_FOUND, Json(json!({ "detail": "Not Found" })))
 }
 
-pub fn router(rooms: Rooms, internal_key: &str) -> Router {
+/// `max_in_flight` and `wait` cap the requests worked on at once (admission.rs).
+pub fn router(rooms: Rooms, internal_key: &str, max_in_flight: usize, wait: Duration) -> Router {
     let key: Arc<str> = internal_key.into();
     let internal = Router::new()
         .route("/rooms/{room_id}/session", post(get_session))
@@ -161,5 +164,7 @@ pub fn router(rooms: Rooms, internal_key: &str) -> Router {
         .route("/rooms/{room_id}/join", post(join_room))
         .route("/rooms/{room_id}/rematch", post(join_rematch))
         .route("/rooms/{room_id}/record", get(download_record));
-    Router::new().route("/health", get(health)).nest("/api", public).nest("/internal", internal).fallback(not_found).with_state(rooms)
+    let api = Admission::apply(Router::new().nest("/api", public).nest("/internal", internal), max_in_flight, wait);
+    // Health stays outside the limit, so an overloaded server is not restarted by its health check
+    api.route("/health", get(health)).fallback(not_found).with_state(rooms)
 }

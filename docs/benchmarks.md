@@ -10,6 +10,9 @@ second and 0.8 messages per second.
 
 ## Fan-out: Go gateway and python-socketio
 
+Measured on 2026-11-07, with the FastAPI app as the game server. The game server only
+answers the session check of each connection here, so the result does not depend on it.
+
 `gateway/cmd/loadtest` adds 7.7 kB room events to Redis and times their delivery to
 rooms of 4. `benchmarks/socketio_baseline.py` does the same job with python-socketio in one
 process, and sends each client its own message, as the gateway does.
@@ -37,25 +40,85 @@ What this shows, and what it does not:
 - The other reason for the gateway is design, not speed: it lets backend workers scale
   without sticky sessions, as the next section shows.
 
-## Whole stack: throughput against backend workers
+## Whole stack: the Rust server against the FastAPI app
 
 `benchmarks/throughput.py` plays real rooms of 2 through the gateway. One action counts when
-every player in the room has received the new state. Each room asks for 5 actions per second.
+every player in the room has received the new state. Each room asks for 5 actions per second,
+so 100, 400 and 1,600 rooms ask for 500, 2,000 and 8,000 actions per second. The game server
+runs on CPUs 0..n-1 (`taskset`); Redis, the gateway and six load-generator processes share
+CPUs 8-15. Python gets one uvicorn worker per thread, Rust one process with that many tokio
+threads. Measured on 2026-12-03.
 
-| Workers | Best measured | At 500 actions/s requested |
+The load generator counts what goes wrong instead of dropping it: an action refused with an
+error is `refused`, one with no new state after 5 seconds is `late`, and a room whose game
+never started is a failed room. Like the browser, a player whose connection the gateway
+closes reconnects after 0.5, 1, 2 and 4 seconds. An earlier version of the generator left
+late actions out of the latencies, which made an overloaded server look faster than it was:
+its table showed a lower p50 at 800 rooms than at 100.
+
+| Threads | Python: best actions/s | Python at 1,600 rooms | Rust: best actions/s | Rust at 1,600 rooms |
+| --- | --- | --- | --- | --- |
+| 1 | 299 | 70/s, 875 of 1,600 rooms failed | 2,513 | p50 588 ms, p99 829 ms, none failed |
+| 2 | 458 | 162/s, 768 failed | 3,411 | p50 437 ms, p99 600 ms |
+| 4 | 617 | 327/s, 657 failed | 4,188 | p50 358 ms, p99 467 ms |
+| 8 | 918 | 510/s, 233 failed | 4,037, the load generator's limit | p50 370 ms, p99 462 ms |
+
+At 400 rooms (2,000 actions/s asked) one Rust thread delivers 1,944 actions/s with p50 5.4 ms
+and p99 76 ms; Python reaches 918/s with 8 workers, at p50 381 ms.
+
+What this shows:
+
+- **One Rust thread does the work of more than eight Python workers**: 2,513 actions/s
+  against 918. Per thread the ratio is about 8×, not the 35× of the rules alone
+  ([server/README.md](../server/README.md), "Speed"): what is left is Redis round trips,
+  HTTP and the gateway, which a faster language does not remove.
+- **Past 4 threads the server is no longer the limit.** At 8 threads the six load-generator
+  processes ran at 80–100% CPU each while the server used 2.3 cores; the measurement ends
+  where the generator does.
+- **Python past its limit fails rooms**, not just actions: refusals from the room lock (503
+  after 5 s of waiting), late actions and broken connections add up until a room never gets
+  its game started.
+- **Memory.** The resident memory of the whole server after its runs: Python 76 MB with one
+  worker, growing by about 70 MB per worker to 574 MB with 8; Rust 50–115 MB at any thread
+  count, most of it buffers kept from the busiest run.
+
+## Overload: queue, refuse, or wait a little
+
+What should a server do when asked for more than it can do? One Rust thread (about 2,700
+actions/s) was asked for twice that (1,100 rooms) and about six times that (3,200 rooms),
+with four policies set by `MAX_IN_FLIGHT` and `ADMISSION_WAIT_MS`
+([server/app/src/admission.rs](../server/app/src/admission.rs)). `benchmarks/run.sh overload`
+repeats it; the raw output is in `benchmarks/results/overload.txt`.
+
+| Policy | 1,100 rooms | 3,200 rooms |
 | --- | --- | --- |
-| 1 | 185 actions/s | saturated, p50 477 ms |
-| 2 | 347 actions/s | saturated, p50 265 ms |
-| 4 | 493 actions/s, limited by the request rate | p50 14.5 ms, p99 218 ms |
-| 8 | 702 actions/s | p50 12.2 ms, p99 235 ms |
+| No cap: everything queues | 2,876/s, p50 359 ms, p99 602 ms, nothing refused | 2,256/s, p50 1,244 ms, p99 1,648 ms, 17 requests failed with 500 |
+| 64 at once, refuse the rest at once | 2,597/s, p50 16 ms, p99 46 ms, 23,419 refused, 71 rooms failed | 1,887/s, p50 41 ms, 72,589 refused, 1,565 rooms failed |
+| 64 at once, wait up to 200 ms | 2,614/s, p50 224 ms, p99 270 ms, 31,247 refused, 17 rooms failed | 1,555/s, p50 264 ms, 69,387 refused, 1,391 rooms failed |
+| **256 at once, wait up to 1 s (default)** | 2,606/s, p50 395 ms, p99 604 ms, nothing refused | 2,052/s, p50 1,065 ms, p99 1,247 ms, 7,357 refused, 32 rooms failed, no 500 |
 
-Throughput nearly doubles from 1 to 2 workers, and 8 workers reach 3.8 times the throughput of
-one. One worker can serve about 900 rooms at one action per 5 seconds.
+The FastAPI app, with one worker at about twice its load (80 rooms): 272/s at p50 270 ms
+with no cap; with `uvicorn --limit-concurrency 8`, which refuses at once, 129/s at p50
+9.7 ms, with 626 refusals and 26 failed rooms.
 
-**Overload is the weak spot.** Asked for more than it can do, the stack slows down instead of
-refusing work: with 4 workers, 800 rooms got 341 actions/s, below the 493/s of a lighter load,
-and p50 rose to 978 ms. Nothing crashed, no room failed, and at most 111 actions out of about
-5,900 were refused.
+What this shows:
+
+- **Players here wait for their own action, so the queue cannot grow without end.** Each
+  room has at most one action in flight, so the queue holds at most one request per room,
+  and the time in it is about rooms ÷ throughput (Little's law): 1,100 ÷ 2,876 ≈ 0.38 s,
+  close to the measured p50. At twice the load "no cap" is slow, but nothing breaks.
+- **Refusing at once keeps the admitted requests fast and fails the players.** p50 drops to
+  16 ms, but a quarter of all attempts are refused, and when many players connect at once
+  their session requests are refused too: the gateway closes such a connection, and some
+  rooms never start. Each refusal also costs work, so throughput fell.
+- **The 500s are the real danger.** At six times the load the single tokio thread was so far
+  behind that Redis replies waited longer than redis-rs's 500 ms response timeout. A request
+  that times out after its commit was sent reports a failure for an action that happened.
+  Capping the work in flight keeps the thread able to read its replies in time.
+- **The default keeps both:** with up to 256 requests at work and up to 1 s of waiting for a
+  slot, twice the load looks like no cap at all, and six times the load is refused in part
+  instead of timing out. A short wait instead of an instant refusal also lets a burst of
+  connections through, which clears in a few milliseconds.
 
 ## Two gateways
 
@@ -64,15 +127,15 @@ reach a client through the other instance:
 
 | Rooms | Result |
 | --- | --- |
-| 200, with 4 workers | 483 actions/s, p50 371 ms, p99 788 ms, no failed rooms, no refused actions |
+| 200, Rust server on 4 threads | 981 actions/s (all that was asked), p50 5.0 ms, p99 11.5 ms, no failed rooms, no refused actions |
 
-This confirms that the path works across instances. Latency here is high because the machine
-was at its limit with two gateways and four load generators, so it says nothing about the
-cost of the second gateway.
+This confirms that the path works across instances. With the FastAPI app and 4 workers the
+same run gave 483 actions/s at p50 371 ms (2026-11-07), with the machine at its limit.
 
 ## Redis Streams
 
-Room events moved from pub/sub to a Redis stream (see the [design notes](design.md)). The
+Room events moved from pub/sub to a Redis stream (see the [design notes](design.md)), with
+the FastAPI app as the game server. The
 event-path part of `benchmarks/run.sh` (gateway fan-out, and throughput.py through one
 gateway) ran twice on the code before and twice after, alternating, on the machine above on
 2026-11-07. Each cell shows both runs.

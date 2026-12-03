@@ -5,6 +5,8 @@ test, or a change no game can show.
 
   backend/.venv/bin/python server/scripts/mutants.py            all of them
   backend/.venv/bin/python server/scripts/mutants.py 3 7        some of them
+  backend/.venv/bin/python server/scripts/mutants.py --cpp 10   against the C++ rules
+                                                                (difftest_cpp.py) instead
 
 Each mutant builds the module in its own copy, so a difftest running at the
 same time is not disturbed. It takes a few minutes per mutant.
@@ -18,6 +20,8 @@ import tempfile
 SERVER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PYTHON = os.path.join(os.path.dirname(SERVER), "backend", ".venv", "bin", "python")
 DIFFTEST_ARGS = ["--games", "16", "--max-records", "10"]
+# difftest_cpp.py compares no views, so mutants of views.rs are out of its reach
+CPP_ARGS = ["--games", "3000"]
 
 # (file, original, mutant, what it breaks)
 MUTANTS = [
@@ -54,7 +58,9 @@ MUTANTS = [
 ]
 
 
-def run(selected):
+def run(selected, cpp=False):
+    test = os.path.join(SERVER, "difftest_cpp.py" if cpp else "difftest.py")
+    args = CPP_ARGS if cpp else DIFFTEST_ARGS
     work = tempfile.mkdtemp(prefix="catan-mutants-")
     shutil.copytree(SERVER, os.path.join(work, "server"), ignore=shutil.ignore_patterns("target"))
     env = dict(os.environ, CARGO_TARGET_DIR=os.path.join(work, "target"), PYO3_PYTHON=os.path.realpath(PYTHON))
@@ -75,7 +81,7 @@ def run(selected):
                 subprocess.run(["cargo", "build", "--release", "-q", "-p", "catan-rules-py",
                                 "--manifest-path", os.path.join(work, "server", "Cargo.toml")], env=env, check=True)
                 shutil.copy(os.path.join(work, "target", "release", "libcatan_rules.so"), os.path.join(module_dir, "catan_rules.so"))
-                result = subprocess.run([PYTHON, os.path.join(SERVER, "difftest.py"), *DIFFTEST_ARGS],
+                result = subprocess.run([PYTHON, test, *args],
                                         env=dict(env, CATAN_RULES_PY=module_dir), capture_output=True, text=True)
             finally:
                 with open(source, "w") as file:
@@ -92,4 +98,6 @@ def run(selected):
 
 
 if __name__ == "__main__":
-    run([int(a) for a in sys.argv[1:]] or list(range(1, len(MUTANTS) + 1)))
+    cpp = "--cpp" in sys.argv
+    numbers = [int(a) for a in sys.argv[1:] if a != "--cpp"]
+    run(numbers or list(range(1, len(MUTANTS) + 1)), cpp)

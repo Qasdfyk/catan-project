@@ -2,7 +2,7 @@
 # Runs every check before a merge. GitHub Actions is off for this repository, so this is the CI.
 #
 #   scripts/check.sh          lint and tests of the backend, Rust server, gateway and frontend
-#   scripts/check.sh --e2e    also plays a game in a browser against 3 hard bots, once on each game server
+#   scripts/check.sh --e2e    also plays a game in a browser against 3 hard bots
 #
 # Needs what scripts/dev.sh needs. Backend tests use Redis on localhost:6379, started here if absent,
 # in database 14, so a game running in scripts/dev.sh (database 0) is left alone.
@@ -30,6 +30,13 @@ export PYO3_PYTHON="$(realpath "$root/backend/.venv/bin/python")"
 "$root/server/scripts/pymodule.sh"
 # A short differential run against game.py; server/README.md has the long one
 (cd "$root" && backend/.venv/bin/python server/difftest.py --games 6 --max-records 20)
+# And against the C++ rules of catan-analysis-engine, when its Python module is built next to this repository
+engine="${CATAN_ENGINE:-$root/../catan-analysis-engine}"
+if compgen -G "$engine/build/python/python/cae_py*.so" > /dev/null; then
+    (cd "$root" && CATAN_ENGINE="$engine" backend/.venv/bin/python server/difftest_cpp.py --games 400)
+else
+    echo "no cae_py in $engine/build/python, skipping the run against the C++ rules"
+fi
 
 step gateway
 cd "$root/gateway"
@@ -74,8 +81,8 @@ end_to_end() {
 }
 
 if [ "${1:-}" = "--e2e" ]; then
-    # Both servers until the Rust one replaces FastAPI (server/README.md)
-    end_to_end python
+    # The Rust server runs the game; the FastAPI app is checked against it by the
+    # integration tests above, which run on both
     end_to_end rust
 fi
 

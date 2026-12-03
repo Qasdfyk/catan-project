@@ -1,0 +1,29 @@
+# CPU: 16 threads, 16 GB, 2026-12-03
+## rust threads=1 MAX_IN_FLIGHT=0 ADMISSION_WAIT_MS=0 rooms=1100
+rooms=1100 offered=5500/s achieved=2876/s p50=359.1ms p99=602.0ms actions=66138 refused=0 late=0 reconnects=0 failed_rooms=0
+redis_timeouts=0
+## rust threads=1 MAX_IN_FLIGHT=0 ADMISSION_WAIT_MS=0 rooms=3200
+rooms=3200 offered=16000/s achieved=2256/s p50=1243.6ms p99=1648.2ms actions=51884 refused=17 late=0 reconnects=12 failed_rooms=0
+redis_timeouts=17
+## rust threads=1 MAX_IN_FLIGHT=64 ADMISSION_WAIT_MS=0 rooms=1100
+rooms=1100 offered=5500/s achieved=2597/s p50=16.3ms p99=45.8ms actions=59724 refused=23419 late=0 reconnects=4691 failed_rooms=71
+redis_timeouts=0
+## rust threads=1 MAX_IN_FLIGHT=64 ADMISSION_WAIT_MS=0 rooms=3200
+rooms=3200 offered=16000/s achieved=1887/s p50=41.4ms p99=294.0ms actions=43400 refused=72589 late=0 reconnects=5243 failed_rooms=1565
+redis_timeouts=0
+## rust threads=1 MAX_IN_FLIGHT=64 ADMISSION_WAIT_MS=200 rooms=1100
+rooms=1100 offered=5500/s achieved=2614/s p50=224.4ms p99=269.5ms actions=60128 refused=31247 late=0 reconnects=159 failed_rooms=17
+redis_timeouts=0
+## rust threads=1 MAX_IN_FLIGHT=64 ADMISSION_WAIT_MS=200 rooms=3200
+rooms=3200 offered=16000/s achieved=1555/s p50=264.4ms p99=535.0ms actions=35772 refused=69387 late=0 reconnects=4785 failed_rooms=1391
+redis_timeouts=0
+## rust threads=1 MAX_IN_FLIGHT=256 ADMISSION_WAIT_MS=1000 rooms=1100
+rooms=1100 offered=5500/s achieved=2606/s p50=394.8ms p99=603.5ms actions=59949 refused=0 late=0 reconnects=0 failed_rooms=0
+redis_timeouts=0
+## rust threads=1 MAX_IN_FLIGHT=256 ADMISSION_WAIT_MS=1000 rooms=3200
+rooms=3200 offered=16000/s achieved=2052/s p50=1065.0ms p99=1247.3ms actions=47204 refused=7357 late=0 reconnects=1 failed_rooms=32
+redis_timeouts=0
+## python threads=1 limit-concurrency=none
+rooms=80 offered=400/s achieved=272/s p50=270.2ms p99=438.3ms actions=6257 refused=0 late=0 reconnects=0 failed_rooms=0
+## python threads=1 limit-concurrency=8
+rooms=80 offered=400/s achieved=129/s p50=9.7ms p99=32.4ms actions=2974 refused=626 late=0 reconnects=312 failed_rooms=26

@@ -7,8 +7,11 @@ HTTP API, the same Redis keys, the same `catan:events` stream and the same recor
 
     SERVER=rust scripts/dev.sh
 
-The FastAPI backend stays the default until both are measured side by side
-(`benchmarks/run.sh`, the next step). Until then `scripts/check.sh --e2e` plays a game on each.
+It is the default game server of `scripts/dev.sh` and docker compose. The FastAPI app in
+`backend/` stays in the repository as the reference: the differential test runs the rules
+against it, and the integration tests run against both servers (`SERVER=python
+scripts/dev.sh` still starts it). Measured side by side in
+[docs/benchmarks.md](../docs/benchmarks.md).
 
 | Crate | What |
 | --- | --- |
@@ -40,6 +43,11 @@ ends, and one event on the stream. Two things differ on purpose:
   up, axum drops the handler's future at whatever `.await` it is in. Run inside the
   handler, a commit could stop between saving the state and publishing the event, and the
   lock would stay taken until it expires. A spawned task always runs to the end.
+- **Admission control** (`app/src/admission.rs`): at most `MAX_IN_FLIGHT` requests
+  (256) are worked on at once; one more waits for a slot up to `ADMISSION_WAIT_MS`
+  (1,000 ms), in arrival order, and then gets 503 "The server is busy, try again." The
+  FastAPI app has no such limit. Why a wait and not a refusal at once, and why these
+  numbers: [docs/benchmarks.md](../docs/benchmarks.md), "Overload".
 - **A lock that expired before it was released is logged, not turned into a 503.** The
   work under it is already saved; reporting a failure would make the client retry an
   action that happened.
@@ -95,6 +103,32 @@ crate and checks that difftest.py notices. Two of the 14 get through. One is in 
 branch random play almost never reaches: the friendly robber protecting every hex but
 the one it stands on. The other is a change no game can show at all.
 
+## Against the C++ rules
+
+The analysis engine ([catan-analysis-engine](https://github.com/Qasdfyk/catan-analysis-engine))
+has a third implementation of the rules, in C++. `difftest_cpp.py` runs the Rust rules
+against it in one process (the engine's `cae_py` module). game.py is not in the loop, so a
+step costs microseconds instead of milliseconds: games are made and played inside Rust by
+a seeded random player (`rules-py/src/engine.rs`, the same moves as `random_player.py`), and
+Python only compares the whole state and the legal moves in the engine's form after every
+step, and sends probes both must refuse. Games run in parallel processes.
+
+    (cd ../catan-analysis-engine && cmake --preset python && cmake --build --preset python)
+    scripts/pymodule.sh
+    backend/.venv/bin/python server/difftest_cpp.py --games 100000
+
+`scripts/mutants.py --cpp` runs the planted bugs against this test instead, 3,000 games
+each. It catches 9 of the 13 it can reach (the mutant in `views.rs` is out of reach,
+since it compares no views). Of the four it misses, two say what it is not: the C++
+engine replays records, so it reports only whether an action is refused, not the
+message (a discard of -1 cards still fails, with another message), and it never reads a
+client's malformed JSON (a non-boolean answer to a trade). The other two are the ones
+difftest.py misses as well. The two tests cover each other's gaps, so check.sh runs both.
+
+A full run, 30,000 games (18.6 million steps, 6.2 million probes), took 12 minutes on
+16 processes of the machine in [docs/benchmarks.md](../docs/benchmarks.md), with no
+differences.
+
 ## Speed
 
 `rules/examples/pipeline.rs` and `bench_pipeline.py` do what the server does for one
@@ -121,5 +155,6 @@ everything else together; the views are now structs that serde writes straight t
 
 `scripts/check.sh` runs `cargo fmt --check`, `cargo clippy -D warnings`, the Rust tests
 (self-play through JSON at every step, time-outs, record replay, topology, settings and
-record files), a short differential run, the integration tests against the Rust server,
-and with `--e2e` a whole game in a browser on each server.
+record files), a short differential run against game.py and, when the engine's module is
+built next to this repository, against the C++ rules, the integration tests against the
+Rust server, and with `--e2e` a whole game in a browser.

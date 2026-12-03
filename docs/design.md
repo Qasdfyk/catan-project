@@ -4,8 +4,8 @@ The decisions that shaped the system, what they cost, and what is still missing.
 
 ## One authority, and clients that only ask
 
-All game state and every rule live in the Python backend. The browser, the gateway and
-the bots never decide anything: they send an intent, and the backend answers with a new state
+All game state and every rule live in the game server (`server/`, Rust). The browser, the
+gateway and the bots never decide anything: they send an intent, and the server answers with a new state
 or a refusal. The server also computes the legal moves for each seat, so the board highlights
 and the bots read the same list, and the UI cannot drift from the rules.
 
@@ -46,20 +46,42 @@ reconnects, which is all the history chat promises.
 
 ## Why state is reloaded for every action
 
-The backend keeps nothing in memory between requests. An action costs a Redis round trip and
-a deserialization, which puts one worker at about 185 actions per second, but any worker can serve any room, a crash loses nothing, and
-workers can be added without sticky sessions. For a turn-based game that is a good trade.
+The game server keeps nothing in memory between requests. An action costs Redis round trips
+and a deserialization (about 2,500 actions per second on one thread of the Rust server, about
+300 for one worker of the FastAPI app, [benchmarks](benchmarks.md)), but any process can serve
+any room, a crash loses nothing, and processes can be added without sticky sessions. For a
+turn-based game that is a good trade.
 
 ## Two servers behind one contract
 
-`server/` is the game server rewritten in Rust (axum, tokio, redis-rs). It keeps every
-part of the contract the rest of the stack depends on: the HTTP API with its statuses and
-messages, the Redis keys and lock, the `catan:events` stream and the record files. The
-gateway, the bots, the frontend and the end-to-end test therefore do not know which server
-runs, and a room saved by one loads in the other. The contract is pinned by tests, not by
-documents: the rules by a differential test against `game.py`, the rooms by running the
-same integration tests against both servers (`CATAN_SERVER=rust`), and the whole stack by
-a browser game on each. Python stays the default until the two are measured side by side.
+`server/` is the game server rewritten in Rust (axum, tokio, redis-rs), and the default since
+2026-12-03. It keeps every part of the contract the rest of the stack depends on: the HTTP
+API with its statuses and messages, the Redis keys and lock, the `catan:events` stream and
+the record files. The gateway, the bots, the frontend and the end-to-end test therefore do
+not know which server runs, and a room saved by one loads in the other.
+
+The FastAPI app in `backend/` is no longer started, but it stays as the reference the tests
+compare against: the rules by a differential test against `game.py` in one process, the
+rooms by running the same integration tests against both servers (`CATAN_SERVER=rust`). A
+change to the rules is written twice, and the test says at once where the two disagree.
+The rules also exist a third time, in C++ in the analysis engine; `server/difftest_cpp.py`
+plays tens of thousands of random games through Rust and C++ side by side, which the slow
+Python could never cover.
+
+### Why Rust for the server and C++ for the engine
+
+- **The server:** a profile of the FastAPI app put 80% of an action's CPU in the rules and the
+  legal moves of every seat. Rewritten with fixed tables and bitmasks, the same work takes
+  65 µs instead of 2,249 µs, and the whole stack serves 8× the actions per thread. The rest
+  of the gain is in what a service needs: one small binary, steady memory (50–115 MB against
+  70 MB per Python worker), and phases as enums with data, so states the old dictionaries
+  allowed no longer compile.
+- **The engine stays in C++**: it already runs at about 10,800 whole games per second per
+  core, ships to the browser through Emscripten, and has its own tests and benchmarks.
+  Rewriting it would cost weeks for no speed, so the two languages share nothing but the
+  record format and the differential test.
+- **What it did not change:** at the size of a friends' game a player notices no difference.
+  The gain is throughput per process, memory, tests and types.
 
 ## Sessions
 
@@ -121,6 +143,7 @@ once its deadline has passed.
 | One of several bot instances dies | The others take its seats over within about 2 minutes |
 | A gateway crashes | Presence keys expire within 45 s, which frees its seats |
 | The room lock times out | The action is refused with 503, and nothing changes |
+| More requests than the server can work on | Up to 256 run at once; the next waits up to 1 s for a slot, then gets 503 "The server is busy, try again.", which the gateway passes to the player ([benchmarks](benchmarks.md), "Overload") |
 
 ## Known limits
 
@@ -135,6 +158,11 @@ once its deadline has passed.
   reach Redis again, while another instance plays them too.
 - Bots play by heuristics and do not make trade offers of their own.
 - REST endpoints have no rate limit, and there are no accounts.
-- Above its capacity the backend gets slower instead of shedding load: see
-  [benchmarks](benchmarks.md).
-- Rules are checked by tests and by random games, not against a reference implementation.
+- Under overload the server refuses only what waits over a second for a slot, so up to that
+  point it gets slower rather than refusing. For a turn-based game a slower turn is better
+  than an error ([benchmarks](benchmarks.md), "Overload").
+- A request whose client hangs up gives its admission slot back at once, while its work
+  finishes in a task of its own (`server/README.md`). The cap can then be exceeded by such
+  tasks, for at most the 5 s a request waits for a room lock.
+- The three implementations of the rules (Rust, Python, C++) are checked against each other,
+  not against an outside reference: a rule all three get wrong the same way goes unnoticed.

@@ -16,6 +16,10 @@ pub struct Config {
     pub records_dir: PathBuf,
     /// Anonymous copies of the games every person agreed to share (docs/human-records.md).
     pub human_records_dir: PathBuf,
+    /// Requests worked on at once (admission.rs); 0 turns the cap off.
+    pub max_in_flight: usize,
+    /// How long a request over the cap waits for a slot before it gets 503.
+    pub admission_wait_ms: u64,
     pub host: String,
     pub port: u16,
     /// Lets the integration tests fix the clock, the dice and the disk (hooks.rs). Never in production.
@@ -41,6 +45,8 @@ impl Config {
             events_stream_maxlen: number("EVENTS_STREAM_MAXLEN", 10_000)?,
             records_dir: var("RECORDS_DIR", "records").into(),
             human_records_dir: var("HUMAN_RECORDS_DIR", "records-human").into(),
+            max_in_flight: number("MAX_IN_FLIGHT", 256)?,
+            admission_wait_ms: number("ADMISSION_WAIT_MS", 1000)?,
             host: var("HOST", "127.0.0.1"),
             port: number("PORT", 8000)?,
             test_hooks: env::var("CATAN_TEST_HOOKS").is_ok_and(|v| v == "1"),

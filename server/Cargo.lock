@@ -161,6 +161,7 @@ version = "0.1.0"
 dependencies = [
  "catan-rules",
  "pyo3",
+ "rand",
  "serde_json",
 ]
 
@@ -180,6 +181,7 @@ dependencies = [
  "serde_json",
  "thiserror",
  "tokio",
+ "tower",
  "tracing",
  "tracing-subscriber",
  "unicase",

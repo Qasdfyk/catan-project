@@ -14,11 +14,12 @@ services:
       timeout: 3s
       retries: 5
 
-  # --- SERVICE 2: BACKEND (rules, rooms) ---
+  # --- SERVICE 2: BACKEND (the game server in Rust: rules, rooms) ---
+  # server/ keeps the contract of the FastAPI app in backend/, which stays in the
+  # repository as the reference the tests compare against (docs/design.md).
   backend:
     build:
-      context: ./backend  # Path to the directory containing Dockerfile
-      dockerfile: Dockerfile
+      context: ./server
     container_name: catan_backend
     environment:
       - PROJECT_NAME=Catan Docker
@@ -36,7 +37,7 @@ services:
     networks:
       - catan_net
     healthcheck:
-      test: ["CMD", "curl", "-fs", "http://localhost:8000/health"]
+      test: ["CMD", "wget", "-qO-", "http://localhost:8000/health"]
       interval: 5s
       timeout: 3s
       retries: 10

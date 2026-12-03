@@ -461,6 +461,28 @@ func TestHTTPBackendRoundTrip(t *testing.T) {
 	}
 }
 
+func TestHTTPBackendPassesBusyToThePlayerButHidesOtherServerErrors(t *testing.T) {
+	status := http.StatusServiceUnavailable
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(status)
+		w.Write([]byte(`{"detail":"The server is busy, try again."}`))
+	}))
+	defer backend.Close()
+	client := NewHTTPBackend(backend.URL, "key")
+
+	err := client.Action(context.Background(), "room", "token", "roll_dice", nil)
+	var rejected *RejectedError
+	if !errors.As(err, &rejected) || rejected.Message != "The server is busy, try again." || IsSessionFatal(err) {
+		t.Fatalf("busy: %v", err)
+	}
+
+	status = http.StatusInternalServerError
+	err = client.Action(context.Background(), "room", "token", "roll_dice", nil)
+	if errors.As(err, &rejected) {
+		t.Fatalf("a 500 reached the player: %v", err)
+	}
+}
+
 func TestHTTPBackendTimeoutPostsWithoutABody(t *testing.T) {
 	var path, key string
 	var length int64
