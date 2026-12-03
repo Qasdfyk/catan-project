@@ -1,11 +1,12 @@
 # Catan
 
-**The board game for 2–4 players in the browser, built like a real-time service.** Play with friends over an invite link or against bots at four levels, the strongest of which searches its moves in a C++ engine. The rules live in one Python service; a Go gateway holds the WebSockets; Redis keeps the state and streams the events.
+**The board game for 2–4 players in the browser, built like a real-time service.** Play with friends over an invite link or against bots at four levels, the strongest of which searches its moves in a C++ engine. The rules live in one Rust service; a Go gateway holds the WebSockets; Redis keeps the state and streams the events.
 
-![Python](https://img.shields.io/badge/Python-FastAPI-3776AB?logo=python&logoColor=white)
+![Rust](https://img.shields.io/badge/Rust-axum%20%2B%20tokio-000000?logo=rust&logoColor=white)
 ![Go](https://img.shields.io/badge/Go-gateway%20%26%20bots-00ADD8?logo=go&logoColor=white)
 ![TypeScript](https://img.shields.io/badge/TypeScript-React%20%2B%20SVG-3178C6?logo=typescript&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-state%20%26%20streams-DC382D?logo=redis&logoColor=white)
+![Python](https://img.shields.io/badge/Python-reference%20%26%20tests-3776AB?logo=python&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
 
 ![A game in progress](docs/images/game.png)
@@ -13,7 +14,9 @@
 ## Highlights
 
 - **The whole base game:** setup, dice, building, the robber, development cards, bank, port and player trade, Longest Road, Largest Army, chat.
-- **Stateless rules service:** every action is load, validate, save and publish under a per-room Redis lock, so workers scale without sticky sessions (185 → 702 actions/s from 1 to 8 workers).
+- **Stateless rules service in Rust:** every action is load, validate, save and publish under a per-room Redis lock, so processes scale without sticky sessions. One thread serves 2,513 actions/s through the whole stack, where the FastAPI app it replaced reached 918 with 8 workers.
+- **Rewritten without a big bang:** the Rust server keeps the old server's contract, so nothing else changed. The rules are checked move by move against the old Python rules and the C++ analysis engine, the rooms by the same integration tests run against both servers.
+- **Overload ends in a clear answer, not an error:** a cap on the work in flight with a short wait for a slot keeps twice the capacity slow but working, and six times the capacity refused in part with 503 instead of failing with timeouts.
 - **Go gateway that knows no rules:** p99 of 1.3 ms fanning out 4,000 messages/s to 4,000 connections, where python-socketio reached 24.4 ms.
 - **Nothing lost on a dropped connection:** room events and bot seats go through Redis Streams; the gateway resumes from the last event it delivered, and bot seats survive restarts and crashes.
 - **Bots measured, not guessed:** in 400-game tournaments a hard bot wins 71.5% against three medium bots, where a fair share is 25%.
@@ -64,7 +67,7 @@ docker compose up --build
 The game is at <http://localhost:3000>. Create a room and open the invite link in another
 tab or browser. Set `INTERNAL_API_KEY` in the environment outside of local play.
 
-Without Docker you need Python 3.12, Go, Node and `redis-server`:
+Without Docker you need Rust (`rustup`), Python 3.12, Go, Node and `redis-server`:
 
 ```bash
 cd backend && python -m venv .venv && .venv/bin/pip install -r requirements-dev.txt
@@ -83,15 +86,15 @@ The game is then at <http://localhost:5173>, and `Ctrl+C` stops everything.
 ## Architecture
 
 ```
-browser ── /api ──▶ FastAPI (rules, rooms) ──▶ Redis (state, lock, stream)
+browser ── /api ──▶ Rust server (rules, rooms) ──▶ Redis (state, lock, stream)
    └────── /ws ───▶ Go gateway (connections) ◀── room events ──┘
-                       ▲ └── actions over HTTP ──▶ FastAPI
+                       ▲ └── actions over HTTP ──▶ Rust server
     Go bots ── /ws ────┘
 ```
 
-- **backend/** (Python) decides everything. Each change runs load, validate, save and
-  append to the event stream under a per-room Redis lock, so any number of workers can
-  serve a room.
+- **server/** (Rust, axum and tokio) decides everything. Each change runs load, validate,
+  save and append to the event stream under a per-room Redis lock, so any number of
+  processes can serve a room ([server/README.md](server/README.md)).
 - **gateway/** (Go) holds the WebSocket connections and room membership. It forwards actions
   and fans out events, giving each seat only its own private state. It knows no game rules.
 - **gateway/cmd/bots** (Go) runs one goroutine per bot. A bot is an ordinary client that picks
@@ -99,11 +102,10 @@ browser ── /api ──▶ FastAPI (rules, rooms) ──▶ Redis (state, loc
   stream with a consumer group, so several instances can share them and seats are resumed
   after a restart.
 - **frontend/** (React, TypeScript, SVG) renders the state and the legal moves it receives.
-- **server/** (Rust, axum and tokio) is the same game server rewritten: the rules, checked
-  against `backend/app/models` move by move, and the rooms, checked by running the backend's
-  integration tests against it. It keeps the same API, Redis keys and record files, so
-  `SERVER=rust scripts/dev.sh` swaps it in with nothing else changed
-  ([server/README.md](server/README.md)).
+- **backend/** (Python, FastAPI) is the game server this one replaced, kept with the same
+  API, Redis keys and record files as the reference the tests compare against: the rules
+  move by move, the rooms by running its integration tests against both servers.
+  `SERVER=python scripts/dev.sh` still starts it.
 
 Each seat has a secret token, kept in `sessionStorage`, so every tab is a separate player.
 The token is checked on every action. Other players only ever see seat numbers and card
@@ -114,8 +116,7 @@ second per connection, and counters at `/metrics` in the Prometheus format.
 
 ### Why Go is the gateway and the bots
 
-The rules are not the bottleneck, and a turn-based game produces little traffic, so they stay
-in Python. Go holds the connections, because that part has to survive a few slow clients and
+Go holds the connections, because that part has to survive a few slow clients and
 lets backend workers scale without sticky sessions. Bots are many idle connections, which
 goroutines handle cheaply.
 
@@ -125,11 +126,11 @@ starts at thousands of messages per second, with the numbers below from
 
 | Measured on one 16-thread machine | Result |
 | --- | --- |
-| Whole stack, 1 → 8 backend workers | 185 → 702 actions/s |
-| Action to all players at 500 actions/s, 4 workers | p50 14.5 ms, p99 218 ms |
+| Whole stack, one thread of the Rust server | 2,513 actions/s; the FastAPI app: 299 with one worker, 918 with 8 |
+| Action to all players at 2,000 actions/s, one Rust thread | p50 5.4 ms, p99 76 ms |
 | Fan-out at 4,000 messages/s, 4,000 connections | p99 1.3 ms, python-socketio 24.4 ms |
 | Fan-out at the load generator's limit, 4,000 connections | about 11,800 messages/s, all delivered; python-socketio delivered 8% |
-| Rooms split between two gateways | 483 actions/s, no failed rooms |
+| Rooms split between two gateways | 981 actions/s (all that was asked), no failed rooms |
 
 The trade-offs and known limits are in [docs/design.md](docs/design.md).
 
@@ -148,6 +149,10 @@ cd backend && .venv/bin/ruff check . && .venv/bin/python -m pytest --cov=app
 ```
 
 ```bash
+cd server && cargo clippy --workspace --all-targets && cargo test --release -p catan-rules -p catan-server
+```
+
+```bash
 cd gateway && go test -race ./...
 ```
 
@@ -158,7 +163,8 @@ cd frontend && npm test && npm run lint && npm run build
 `scripts/check.sh` runs all of these, and `scripts/check.sh --e2e` then also plays a game in a
 browser against 3 hard bots. It replaces CI, so it runs before every merge.
 
-Backend integration tests need Redis on `localhost:6379`. `tests/simulation` plays whole
+Integration tests need Redis on `localhost:6379`; `CATAN_SERVER=rust` runs them against the
+Rust server. `tests/simulation` plays whole
 random games through serialization and checks the rules after every action.
 
 `e2e/play.mjs` plays a full game in real browser tabs against a running stack, by clicking

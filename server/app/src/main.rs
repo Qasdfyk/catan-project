@@ -3,6 +3,7 @@
 //! stream, game records on disk), so the gateway, the bots and the frontend
 //! work with either. See server/README.md.
 
+mod admission;
 mod api;
 mod config;
 mod error;
@@ -13,6 +14,7 @@ mod rooms;
 mod store;
 
 use std::process::ExitCode;
+use std::time::Duration;
 
 use tokio::net::TcpListener;
 use tracing_subscriber::EnvFilter;
@@ -56,10 +58,13 @@ async fn run() -> Result<(), String> {
     let listener =
         TcpListener::bind((config.host.as_str(), config.port)).await.map_err(|e| format!("cannot listen on port {}: {e}", config.port))?;
     tracing::info!("catan-server listening on {}", listener.local_addr().map_err(|e| e.to_string())?);
-    axum::serve(listener, api::router(rooms, &config.internal_api_key))
-        .with_graceful_shutdown(shutdown())
-        .await
-        .map_err(|e| format!("server stopped: {e}"))
+    axum::serve(
+        listener,
+        api::router(rooms, &config.internal_api_key, config.max_in_flight, Duration::from_millis(config.admission_wait_ms)),
+    )
+    .with_graceful_shutdown(shutdown())
+    .await
+    .map_err(|e| format!("server stopped: {e}"))
 }
 
 /// Ctrl+C or SIGTERM (docker stop, scripts/dev.sh): stop taking new requests

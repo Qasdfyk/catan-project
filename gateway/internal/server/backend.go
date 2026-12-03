@@ -111,7 +111,9 @@ func (b *HTTPBackend) post(ctx context.Context, roomID, path string, body any, o
 	}
 	defer response.Body.Close()
 
-	if response.StatusCode >= 500 {
+	// A 503 is a refusal the player can act on (the server is busy, try again);
+	// other server errors keep their details out of the player's view.
+	if response.StatusCode >= 500 && response.StatusCode != http.StatusServiceUnavailable {
 		return fmt.Errorf("backend returned %d", response.StatusCode)
 	}
 	if response.StatusCode >= 400 {

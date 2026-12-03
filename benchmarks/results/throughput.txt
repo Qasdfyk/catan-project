@@ -1,16 +1,41 @@
-## backend workers=1
-rooms=100 offered=500/s achieved=185/s p50=476.6ms p99=773.0ms actions=4245 refused=0 failed_rooms=0
-rooms=400 offered=2000/s achieved=162/s p50=669.9ms p99=1092.2ms actions=3735 refused=25 failed_rooms=0
-rooms=800 offered=4000/s achieved=164/s p50=248.9ms p99=407.0ms actions=3769 refused=0 failed_rooms=0
-## backend workers=2
-rooms=100 offered=500/s achieved=347/s p50=265.2ms p99=496.1ms actions=7980 refused=0 failed_rooms=0
-rooms=400 offered=2000/s achieved=255/s p50=882.7ms p99=1333.6ms actions=5862 refused=111 failed_rooms=0
-rooms=800 offered=4000/s achieved=275/s p50=551.5ms p99=827.7ms actions=6319 refused=4 failed_rooms=0
-## backend workers=4
-rooms=100 offered=500/s achieved=493/s p50=14.5ms p99=218.0ms actions=11343 refused=0 failed_rooms=0
-rooms=400 offered=2000/s achieved=384/s p50=861.6ms p99=1448.4ms actions=8841 refused=0 failed_rooms=0
-rooms=800 offered=4000/s achieved=341/s p50=977.7ms p99=1732.5ms actions=7841 refused=25 failed_rooms=0
-## backend workers=8
-rooms=100 offered=500/s achieved=493/s p50=12.2ms p99=234.9ms actions=11341 refused=0 failed_rooms=0
-rooms=400 offered=2000/s achieved=702/s p50=497.7ms p99=1061.1ms actions=16147 refused=0 failed_rooms=0
-rooms=800 offered=4000/s achieved=500/s p50=1329.3ms p99=2398.5ms actions=11492 refused=1 failed_rooms=0
+# CPU: 16 threads, 16 GB, 2026-12-03
+## python threads=1
+rooms=100 offered=500/s achieved=299/s p50=292.7ms p99=493.6ms actions=6874 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=400 offered=2000/s achieved=234/s p50=437.3ms p99=3002.8ms actions=5390 refused=405 late=72 reconnects=70 failed_rooms=201
+rooms=1600 offered=8000/s achieved=70/s p50=781.6ms p99=4842.0ms actions=1601 refused=1303 late=988 reconnects=585 failed_rooms=875
+memory=76MB
+## python threads=2
+rooms=100 offered=500/s achieved=458/s p50=22.9ms p99=328.9ms actions=10533 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=400 offered=2000/s achieved=370/s p50=619.9ms p99=2743.1ms actions=8505 refused=1505 late=12 reconnects=102 failed_rooms=7
+rooms=1600 offered=8000/s achieved=162/s p50=860.3ms p99=4235.7ms actions=3719 refused=1819 late=1314 reconnects=569 failed_rooms=768
+memory=184MB
+## python threads=4
+rooms=100 offered=500/s achieved=473/s p50=7.2ms p99=149.7ms actions=10878 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=400 offered=2000/s achieved=617/s p50=562.2ms p99=857.6ms actions=14198 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=1600 offered=8000/s achieved=327/s p50=845.8ms p99=4431.0ms actions=7514 refused=1538 late=1198 reconnects=412 failed_rooms=657
+memory=309MB
+## python threads=8
+rooms=100 offered=500/s achieved=474/s p50=7.2ms p99=91.3ms actions=10894 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=400 offered=2000/s achieved=918/s p50=380.7ms p99=776.6ms actions=21125 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=1600 offered=8000/s achieved=510/s p50=1147.7ms p99=4480.1ms actions=11723 refused=1320 late=1209 reconnects=562 failed_rooms=233
+memory=574MB
+## rust threads=1
+rooms=100 offered=500/s achieved=479/s p50=5.5ms p99=16.5ms actions=11027 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=400 offered=2000/s achieved=1944/s p50=5.4ms p99=76.2ms actions=44710 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=1600 offered=8000/s achieved=2513/s p50=587.7ms p99=829.3ms actions=57799 refused=0 late=0 reconnects=0 failed_rooms=0
+memory=106MB
+## rust threads=2
+rooms=100 offered=500/s achieved=479/s p50=3.2ms p99=8.5ms actions=11015 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=400 offered=2000/s achieved=1947/s p50=4.8ms p99=19.8ms actions=44773 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=1600 offered=8000/s achieved=3411/s p50=436.6ms p99=599.7ms actions=78450 refused=0 late=0 reconnects=0 failed_rooms=0
+memory=115MB
+## rust threads=4
+rooms=100 offered=500/s achieved=480/s p50=5.1ms p99=8.1ms actions=11029 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=400 offered=2000/s achieved=1954/s p50=5.4ms p99=18.7ms actions=44943 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=1600 offered=8000/s achieved=4188/s p50=357.6ms p99=466.9ms actions=96316 refused=0 late=0 reconnects=0 failed_rooms=0
+memory=50MB
+## rust threads=8
+rooms=100 offered=500/s achieved=479/s p50=3.4ms p99=7.3ms actions=11026 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=400 offered=2000/s achieved=1948/s p50=6.1ms p99=29.3ms actions=44808 refused=0 late=0 reconnects=0 failed_rooms=0
+rooms=1600 offered=8000/s achieved=4037/s p50=370.3ms p99=462.1ms actions=92857 refused=0 late=0 reconnects=0 failed_rooms=0
+memory=61MB
