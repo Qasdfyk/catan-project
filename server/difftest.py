@@ -279,11 +279,13 @@ def random_probe(game, rng):
     """
     n = len(game.players)
     seat = game.current_turn_index if rng.random() < 0.7 else rng.randrange(n)
-    if game.turn_phase == TurnPhase.DISCARD and game.pending_discards and rng.random() < 0.5:
-        color = rng.choice(list(game.pending_discards))
-        seat = next(i for i, p in enumerate(game.players) if p.color == color)
     action = rng.choice(ACTIONS)
     aimed = rng.random() < 0.5
+    if game.turn_phase == TurnPhase.DISCARD and game.pending_discards and rng.random() < 0.5:
+        # The phase lasts one action per player, so probes aim at it while it lasts
+        action, aimed = "discard", True
+        color = rng.choice(list(game.pending_discards))
+        seat = next(i for i, p in enumerate(game.players) if p.color == color)
     if game.trade_offer is not None and rng.random() < 0.5:
         action = "respond_trade"
         seat = rng.choice([i for i, p in enumerate(game.players) if p.color != game.trade_offer.proposer])
