@@ -41,7 +41,9 @@ What it plays:
   runs short.
 
 `scripts/mutants.py` tests the test: it plants one bug at a time in a copy of the
-crate and checks that difftest.py notices.
+crate and checks that difftest.py notices. Two of the 14 get through. One is in a
+branch random play almost never reaches: the friendly robber protecting every hex but
+the one it stands on. The other is a change no game can show at all.
 
 ## Speed
 

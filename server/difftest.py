@@ -284,6 +284,9 @@ def random_probe(game, rng):
         seat = next(i for i, p in enumerate(game.players) if p.color == color)
     action = rng.choice(ACTIONS)
     aimed = rng.random() < 0.5
+    if game.trade_offer is not None and rng.random() < 0.5:
+        action = "respond_trade"
+        seat = rng.choice([i for i, p in enumerate(game.players) if p.color != game.trade_offer.proposer])
 
     position = {"hex": random_cube(rng), "direction": rng.randrange(6)}
     if aimed and game.settlements and action in ("build_settlement", "upgrade_city", "build_road"):
@@ -299,6 +302,10 @@ def random_probe(game, rng):
         want = game.pending_discards.get(game.players[seat].color, 0) + rng.choice([-1, 0, 0, 1])
         picked = rng.sample(hand, max(0, min(want, len(hand))))
         cards = {r.value: picked.count(r) for r in set(picked)}
+        if cards and rng.random() < 0.3:
+            # The right total with a negative entry: only the sign check can refuse it
+            cards[rng.choice(list(cards))] += 1
+            cards[rng.choice([r for r in RESOURCES if r not in cards] or RESOURCES)] = -1
     resource = rng.choice(RESOURCES + ["desert"])
     payload = {
         "build_settlement": position,
@@ -308,7 +315,7 @@ def random_probe(game, rng):
         "move_robber": {"hex": robber_hex},
         "trade_with_bank": {"give": resource, "get": rng.choice(RESOURCES)},
         "offer_trade": {"give": random_cards(rng), "get": random_cards(rng)},
-        "respond_trade": {"accept": rng.random() < 0.6},
+        "respond_trade": {"accept": rng.choice([True, True, True, False, False, 1, "yes", None])},
         "confirm_trade": {"partner_seat": rng.randrange(n + 1)},
         "play_year_of_plenty": {"first": resource, "second": rng.choice(RESOURCES)},
         "play_monopoly": {"resource": resource},
@@ -321,6 +328,22 @@ def random_probe(game, rng):
         if key == "hex" and rng.random() < 0.5:
             payload = dict(position, direction=rng.choice(JUNK))
     return seat, action, payload
+
+
+def open_offer(pair, rng, where):
+    """
+    Leaves a trade offer open. The random player confirms its trades at once,
+    so without this, answers to an offer (accepted, declined, odd values) would
+    almost never meet one.
+    """
+    game = pair.py
+    player = game.get_current_player()
+    mine = [r.value for r in ResourceType if r != ResourceType.DESERT and player.resources[r] > 0]
+    if game.turn_phase != TurnPhase.MAIN_PHASE or game.is_game_over or not mine:
+        return False
+    give = rng.choice(mine)
+    get = rng.choice([r for r in RESOURCES if r != give])
+    return pair.act(game.current_turn_index, "offer_trade", {"give": {give: 1}, "get": {get: 1}}, where)
 
 
 def squeeze_bank(pair, rng):
@@ -363,7 +386,9 @@ def check_random(games, seed, probe_rate, timeout_rate, max_steps, views):
             if roll < probe_rate:
                 probes += 1
                 accepted += pair.act(*random_probe(pair.py, rng), where + " (probe)")
-            elif roll < probe_rate + timeout_rate:
+            elif roll < probe_rate + 0.03 and open_offer(pair, rng, where + " (open offer)"):
+                pass
+            elif roll < probe_rate + 0.03 + timeout_rate:
                 timeouts += 1
                 pair.time_out(rng, where + " (time out)")
             else:

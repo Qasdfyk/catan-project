@@ -7,7 +7,7 @@ test, or a change no game can show.
   backend/.venv/bin/python server/scripts/mutants.py 3 7        some of them
 
 Each mutant builds the module in its own copy, so a difftest running at the
-same time is not disturbed. It takes about a minute per mutant.
+same time is not disturbed. It takes a few minutes per mutant.
 """
 import os
 import shutil
@@ -17,7 +17,7 @@ import tempfile
 
 SERVER = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PYTHON = os.path.join(os.path.dirname(SERVER), "backend", ".venv", "bin", "python")
-DIFFTEST_ARGS = ["--games", "4", "--max-records", "30"]
+DIFFTEST_ARGS = ["--games", "16", "--max-records", "10"]
 
 # (file, original, mutant, what it breaks)
 MUTANTS = [
