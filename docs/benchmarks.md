@@ -237,3 +237,19 @@ Hard games are shorter (72 turns against 96), but with four hard bots a game tak
 73 seconds, as offers wait for every answer. Most refused moves at a table of hard bots are
 answers or withdrawals that arrive just after the offer closed. The full reports are in
 `benchmarks/results/tournament_hard_vs_medium.txt` and `tournament_hard_x4.txt`.
+
+### All four levels at one table
+
+One easy, medium, hard and expert at each table, the seats rotating one place per game, 40
+games (2026-12-01, seed 7). The analyzer reviews these games to check that its accuracy score
+orders the levels as their results do (catan-analysis-engine's `docs/accuracy.md`).
+
+| Level | Wins | Win | 95% CI |
+| --- | --- | --- | --- |
+| easy | 2 | 5.0% | 1.4–16.5% |
+| medium | 0 | 0.0% | 0.0–8.8% |
+| hard | 15 | 37.5% | 24.2–53.0% |
+| expert | 23 | 57.5% | 42.2–71.5% |
+
+A game takes 65 turns and 71 seconds on average. The full report is in
+`benchmarks/results/tournament_levels2.txt`.
