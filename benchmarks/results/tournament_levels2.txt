@@ -1,0 +1,17 @@
+levels easy,medium,hard,expert, rotating one seat per game
+games 40: finished 40, timed out 0, failed 0
+
+level  seats  wins     win  95% CI          fair share
+easy    1.00     2    5.0%  1.4%–16.5%      25.0%
+medium  1.00     0    0.0%  0.0%–8.8%       25.0%
+hard    1.00    15   37.5%  24.2%–53.0%     25.0%
+expert  1.00    23   57.5%  42.2%–71.5%     25.0%
+
+seat      wins     win  95% CI
+0            9   22.5%  12.3%–37.5%
+1            7   17.5%  8.7%–32.0%
+2            8   20.0%  10.5%–34.8%
+3           16   40.0%  26.3%–55.4%
+
+per finished game: 65.0 turns, 1m10.778s on average, 4m10.841s at most, 2.5 refused moves
+wall time 12m15.331s, 18.383s per game with games in parallel
