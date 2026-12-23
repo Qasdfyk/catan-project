@@ -38,6 +38,15 @@ describe('GameLog', () => {
         expect(markup).toContain('title="Dice roll"');
     });
 
+    it('speaks to a player called "You"', () => {
+        const you = [player(0, 'You', 'red'), PLAYERS[1]];
+        const markup = renderToStaticMarkup(<GameLog log={["You's turn.", 'You offers a trade.']} players={you} />);
+
+        expect(markup).toContain('class="log-turn"');
+        expect(markup).toContain('Your turn.');
+        expect(markup).toContain('</strong> offer a trade.');
+    });
+
     it('writes the names in the colours of the players', () => {
         const markup = render(['Bob traded with Ann.']);
 

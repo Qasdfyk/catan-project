@@ -40,6 +40,12 @@ export const LOG_ICONS: Record<LogKind, { glyph: string; label: string }> = {
 export const logKind = (entry: string): LogKind =>
     KINDS.find(([, pattern]) => pattern.test(entry))?.[0] ?? 'other';
 
+/** The entry in good English where the player is simply called "You", as in a game on one screen. */
+export const addressed = (entry: string): string =>
+    entry
+        .replace(/^You's /, 'Your ')
+        .replace(/^You (has|offers) /, (_, verb: string) => (verb === 'has' ? 'You have ' : 'You offer '));
+
 export interface LogPart {
     text: string;
     /** Set when the text is a player's name. */
