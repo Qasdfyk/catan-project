@@ -13,7 +13,7 @@ catan-rules.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 flate2 = "1"
 indexmap.workspace = true
-rand.workspace = true
+rand = { workspace = true, features = ["os_rng", "thread_rng"] }
 redis = { version = "1", default-features = false, features = ["tokio-comp", "connection-manager", "streams", "script"] }
 serde.workspace = true
 serde_json.workspace = true

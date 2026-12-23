@@ -41,7 +41,8 @@ new room with the same seats and rules.
 Bots play at three levels, chosen by the host for each bot, and a fourth that searches. In 400 games against three medium
 bots an easy bot won 10% of the time and a hard bot 71.5%
 ([docs/benchmarks.md](docs/benchmarks.md#bot-tournament)). The hard bot saves for a goal,
-plans its roads toward the best free spot and offers trades to the other players.
+plans its roads toward the best free spot and offers trades to the other players; an offer
+nobody took it does not repeat for three turns.
 A fourth level, expert, is the hard bot with a search on top: for each decision it plays the
 game out many times from every move it could make, with the other hands drawn from what its
 seat has seen, and picks the move that won most. The search runs in
@@ -181,9 +182,9 @@ BASE_URL=http://localhost:5173 PLAYERS=2 BOTS=0 npm test
 `BOTS` adds bots to the room, `BOT_LEVEL` sets their level, and `PLAYERS` sets the number of
 tabs. A game takes several minutes, because the tabs play by clicking, with a simple strategy.
 
-## What's next
+## The review
 
-[catan-analysis-engine](https://github.com/Qasdfyk/catan-analysis-engine) will review finished games from this one, in the spirit of a chess game review: a grade for every decision, the better move and how the chances of winning changed.
+[catan-analysis-engine](https://github.com/Qasdfyk/catan-analysis-engine) reviews finished games from this one, in the spirit of a chess game review: a grade for every decision, the better move and how the chances of winning changed. The same rules and game screen also run [without a server](https://qasdfyk.github.io/catan-analysis-engine/play.html), one player against three bots.
 
 ## License
 

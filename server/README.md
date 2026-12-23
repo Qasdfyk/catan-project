@@ -18,6 +18,7 @@ scripts/dev.sh` still starts it). Measured side by side in
 | `rules/` (`catan-rules`) | The rules, the saved state, the views each seat gets, game records |
 | `app/` (`catan-server`) | The HTTP server: rooms, sessions, the room lock, the turn timer, records on disk |
 | `rules-py/` (`catan_rules` for Python) | Bindings for the differential test |
+| `rules-wasm/` (`catan-rules-wasm`) | The rules in a browser: a table without a server, for the game against bots on [the analysis engine's site](https://qasdfyk.github.io/catan-analysis-engine/) |
 
 ## The server
 

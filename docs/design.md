@@ -83,6 +83,14 @@ Python could never cover.
 - **What it did not change:** at the size of a friends' game a player notices no difference.
   The gain is throughput per process, memory, tests and types.
 
+### The rules without a server
+
+The rules crate knows nothing of HTTP or Redis, so it also compiles to WebAssembly
+(`server/rules-wasm`). A page that loads it has the server's authority in the browser: it checks
+every action, gives each seat only the view it may see and writes the same game record. The
+analysis engine's site uses it for a game against bots, with this repository's `GameScreen`
+on top. Only one person can play there, because the page itself holds every hand.
+
 ## Sessions
 
 A seat is identified by a secret token, checked on every action, so taking a seat over ends

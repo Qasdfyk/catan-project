@@ -62,6 +62,8 @@ type player struct {
 	View
 	style
 	rng *rand.Rand
+	// manners is nil for a bot without them
+	manners *Manners
 }
 
 // Decide returns the seat's next action, or nil if it has nothing to do.
@@ -69,6 +71,11 @@ type player struct {
 // situation where the server refused its plan. Levels that leave things to
 // chance draw from rng; nil stands for a fixed seed.
 func Decide(view View, fallback bool, level string, rng *rand.Rand) *Action {
+	return DecideWith(view, fallback, level, rng, nil)
+}
+
+// DecideWith is Decide for a bot that also minds its manners.
+func DecideWith(view View, fallback bool, level string, rng *rand.Rand, manners *Manners) *Action {
 	game := view.Public.Game
 	legal := view.Private.Legal
 	if game == nil || legal == nil || game.IsGameOver {
@@ -89,7 +96,7 @@ func Decide(view View, fallback bool, level string, rng *rand.Rand) *Action {
 	if rng == nil {
 		rng = rand.New(rand.NewPCG(1, 2))
 	}
-	p := player{view, look, rng}
+	p := player{view, look, rng, manners}
 
 	if legal.MustDiscard > 0 {
 		if p.planner {

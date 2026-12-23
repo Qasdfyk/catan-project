@@ -95,7 +95,7 @@ Lists are shortened above: a standard board has 19 tiles and 9 ports, and the de
 | Field | Meaning |
 |---|---|
 | `format`, `version` | Always `"catan-game-record"` and, for this document, `1`. A reader refuses other versions. |
-| `source` | `platform` (a game played on the site), `tournament` (bots against each other) or `simulation` (random players, for tests). |
+| `source` | `platform` (a game played on the site), `browser` (a game against bots in the browser, on the analysis engine's site), `tournament` (bots against each other) or `simulation` (random players, for tests). |
 | `game_id` | The room id on the platform, or `null`. |
 | `started_at`, `finished_at` | UTC, ISO 8601. `finished_at` and `result` are `null` until the game ends. |
 | `settings` | The house rules of the game, as in `GameSettings`. |

@@ -23,8 +23,14 @@ step rust
 export PATH="$HOME/.cargo/bin:$PATH"
 export PYO3_PYTHON="$(realpath "$root/backend/.venv/bin/python")"
 "$root/backend/.venv/bin/ruff" check --config "$root/backend/ruff.toml" "$root/server"
-(cd "$root/server" && cargo fmt --check && cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --release -p catan-rules -p catan-server)
+(cd "$root/server" && cargo fmt --check && cargo clippy -q --workspace --all-targets -- -D warnings && cargo test -q --release -p catan-rules -p catan-server -p catan-rules-wasm)
 (cd "$root/server" && cargo build -q --release -p catan-server)
+# The rules for the browser, where the target is installed (rustup target add wasm32-unknown-unknown)
+if [ -d "$(rustc --print sysroot)/lib/rustlib/wasm32-unknown-unknown" ]; then
+    (cd "$root/server" && cargo build -q --profile web --target wasm32-unknown-unknown -p catan-rules-wasm)
+else
+    echo "no wasm32-unknown-unknown target, skipping the browser build of the rules"
+fi
 # The same integration tests that ran on the FastAPI app above, now against the Rust server
 (cd "$root/backend" && CATAN_SERVER=rust .venv/bin/python -m pytest -q tests/integration)
 "$root/server/scripts/pymodule.sh"

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { GameScreen } from '../components/GameScreen';
 import { LobbyScreen } from '../components/LobbyScreen';
-import { getRoom, joinRematch, joinRoom } from '../net/api';
+import { WinnerDialog } from '../components/WinnerDialog';
+import { getRoom, joinRematch, joinRoom, recordUrl } from '../net/api';
+import { openReview } from '../net/review';
 import { clearSession, loadSession, saveSession } from '../net/session';
 import { useRoom } from '../net/useRoom';
-import type { RoomSession, RoomSummary } from '../types/game';
+import type { Player, RoomSession, RoomSummary } from '../types/game';
 
 export const RoomPage = () => {
     const { roomId = '' } = useParams();
@@ -68,12 +70,30 @@ const ConnectedRoom = ({ session, onSessionLost }: ConnectedRoomProps) => {
     if (room.publicState.status === 'lobby') {
         return <LobbyScreen state={room.publicState} seat={session.seat} room={room} />;
     }
+    const state = room.publicState;
+    const record = recordUrl(state.room_id);
+    const review = () => openReview(record, { label: `Game ${state.room_id}`, seat: session.seat });
     return (
         <GameScreen
-            state={room.publicState}
+            state={state}
             mine={room.privateState}
             room={room}
-            rematchError={rematchError}
+            onReview={review}
+            gameOverAgain={rematchError !== ''}
+            gameOver={(winner, close) => (
+                <WinnerDialog
+                    winner={winner}
+                    players={state.players as Player[]}
+                    isHost={state.host_seat === session.seat}
+                    rematchStarted={state.rematch_room_id !== null}
+                    rematchError={rematchError}
+                    actionError={room.error}
+                    recordUrl={record}
+                    onReview={review}
+                    onRematch={() => room.send('rematch')}
+                    onClose={close}
+                />
+            )}
         />
     );
 };

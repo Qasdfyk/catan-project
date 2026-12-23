@@ -59,6 +59,10 @@ type Options struct {
 	OnAction func(View, Action)
 	// OnRefused is told when the server refuses a move
 	OnRefused func(message string)
+	// Manners is for bots that play with people: the hard level remembers
+	// its refused offers (see the type Manners). Tournaments leave it off, so that their
+	// recorded moves can be worked out again from the state alone
+	Manners bool
 	// Expert plays the seats of level "expert"; without it they play as hard
 	Expert *Expert
 }
@@ -68,8 +72,12 @@ func Play(ctx context.Context, url string, seat Seat, options Options) {
 	if options.Rand == nil {
 		options.Rand = rand.New(rand.NewPCG(rand.Uint64(), rand.Uint64()))
 	}
+	var manners *Manners
+	if options.Manners && seat.Level == "hard" {
+		manners = &Manners{}
+	}
 	for ctx.Err() == nil {
-		err := playConnection(ctx, url, seat, options)
+		err := playConnection(ctx, url, seat, options, manners)
 		if errors.Is(err, errSeatGone) {
 			return
 		}
@@ -80,7 +88,7 @@ func Play(ctx context.Context, url string, seat Seat, options Options) {
 	}
 }
 
-func playConnection(ctx context.Context, url string, seat Seat, options Options) error {
+func playConnection(ctx context.Context, url string, seat Seat, options Options, manners *Manners) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
@@ -144,9 +152,9 @@ func playConnection(ctx context.Context, url string, seat Seat, options Options)
 			if seat.Level == ExpertLevel {
 				return options.Expert.decide(ctx, seat.RoomID, view, fallback, options.Rand)
 			}
-			return Decide(view, fallback, seat.Level, options.Rand)
+			return DecideWith(view, fallback, seat.Level, options.Rand, manners)
 		}
-		action := Decide(view, fallback, seat.Level, options.Rand)
+		action := DecideWith(view, fallback, seat.Level, options.Rand, manners)
 		if action == nil {
 			if !waitingForAnswers(view) {
 				patience = nil
@@ -205,6 +213,7 @@ func playConnection(ctx context.Context, url string, seat Seat, options Options)
 		if err := conn.Write(ctx, websocket.MessageText, message); err != nil {
 			return err
 		}
+		manners.Note(*action)
 	}
 }
 

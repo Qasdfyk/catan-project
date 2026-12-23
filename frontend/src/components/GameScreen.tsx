@@ -1,6 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
-import { recordUrl } from '../net/api';
-import { openReview } from '../net/review';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { RoomConnection } from '../net/useRoom';
 import type { GameView, LegalMoves, Player, Position, PrivateState, PublicState } from '../types/game';
 import { Board, type BoardTargets } from './Board';
@@ -17,7 +15,6 @@ import { RollStats } from './RollStats';
 import { SideTabs } from './SideTabs';
 import { TradePanel } from './TradePanel';
 import { TurnTimer } from './TurnTimer';
-import { WinnerDialog } from './WinnerDialog';
 import { botLabel } from '../utils/bots';
 import { PLAYER_COLORS, PLAYER_TEXT_COLORS } from '../utils/labels';
 import { settingsSummary } from '../utils/settings';
@@ -47,11 +44,22 @@ interface GameScreenProps {
     state: PublicState;
     mine: PrivateState;
     room: RoomConnection;
-    /** Why following the host into the rematch failed, if it did. */
-    rematchError: string;
+    /** Opens the analyzer with the finished game. */
+    onReview: () => void;
+    /** The dialog at the end of the game; `close` lets the player look at the board. */
+    gameOver: (winner: Player, close: () => void) => ReactNode;
+    /** Shows the dialog again after it was closed, because it has something new to say. */
+    gameOverAgain?: boolean;
+    /** Something next to the title: a way out of the game, on a page that needs one. */
+    menu?: ReactNode;
 }
 
-export const GameScreen = ({ state, mine, room, rematchError }: GameScreenProps) => {
+/**
+ * The game itself. It knows nothing of where the game runs: a room on the server
+ * (pages/RoomPage) and a table inside a static page (the site of
+ * catan-analysis-engine) hand it the same views and the same `send`.
+ */
+export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgain = false, menu }: GameScreenProps) => {
     const game = state.game as GameView;
     const players = state.players as Player[];
     const { send } = room;
@@ -72,7 +80,6 @@ export const GameScreen = ({ state, mine, room, rematchError }: GameScreenProps)
     const isMyTurn = game.current_seat === mine.seat && !game.is_game_over;
     const inMain = game.turn_phase === 'main_phase';
     const winner = game.winner_seat === null ? null : players[game.winner_seat];
-    const review = () => openReview(recordUrl(state.room_id), { label: `Game ${state.room_id}`, seat: mine.seat });
     const prompt = turnPrompt(game, players, mine.seat, legal.must_discard);
 
     const targets = useMemo<BoardTargets>(() => {
@@ -129,23 +136,11 @@ export const GameScreen = ({ state, mine, room, rematchError }: GameScreenProps)
 
     return (
         <div className={isMyTurn ? 'game my-turn' : 'game'}>
-            {winner && (!winnerClosed || rematchError) && (
-                <WinnerDialog
-                    winner={winner}
-                    players={players}
-                    isHost={state.host_seat === mine.seat}
-                    rematchStarted={state.rematch_room_id !== null}
-                    rematchError={rematchError}
-                    actionError={room.error}
-                    recordUrl={recordUrl(state.room_id)}
-                    onReview={review}
-                    onRematch={() => send('rematch')}
-                    onClose={() => setWinnerClosed(true)}
-                />
-            )}
+            {winner && (!winnerClosed || gameOverAgain) && gameOver(winner, () => setWinnerClosed(true))}
 
             <header className="topbar">
                 <strong>Catan</strong>
+                {menu}
                 <div className={prompt.act ? 'turn-status act' : 'turn-status'}>
                     {prompt.player && (
                         <span className="turn-player" style={{ color: PLAYER_TEXT_COLORS[prompt.player.color] }}>
@@ -170,7 +165,7 @@ export const GameScreen = ({ state, mine, room, rematchError }: GameScreenProps)
                 {game.dice_roll !== null && game.dice.length === 2 && (
                     <Dice key={changes.rollCount} values={game.dice} total={game.dice_roll} rolling={changes.roll !== null} />
                 )}
-                {game.is_game_over && <button className="topbar-review" onClick={review}>Review this game ↗</button>}
+                {game.is_game_over && <button className="topbar-review" onClick={onReview}>Review this game ↗</button>}
                 {!room.connected && <span className="offline">Reconnecting…</span>}
             </header>
 
@@ -204,7 +199,7 @@ export const GameScreen = ({ state, mine, room, rematchError }: GameScreenProps)
                             <span className="player-main">
                                 <span className="player-name">
                                     {player.name}
-                                    {player.seat === mine.seat && <span className="muted"> (you)</span>}
+                                    {player.seat === mine.seat && player.name !== 'You' && <span className="muted"> (you)</span>}
                                     {player.is_bot && <span className="muted"> ({botLabel(player.bot_level)})</span>}
                                     <CardGainBadge key={changes.rollCount} gain={changes.roll?.cardGains[player.seat]} />
                                     {!player.is_bot && !room.online.includes(player.seat) && !game.is_game_over && (
@@ -303,12 +298,13 @@ export const GameScreen = ({ state, mine, room, rematchError }: GameScreenProps)
                     onOpen={openTab}
                     tabs={[
                         { id: 'log', label: 'Log', content: <GameLog log={game.log} players={players} /> },
-                        {
+                        // Nobody to talk to at a table of bots
+                        ...(room.sendChat ? [{
                             id: 'chat',
                             label: 'Chat',
                             badge: unreadChat,
                             content: <ChatPanel messages={room.chat} players={players} onSend={room.sendChat} />,
-                        },
+                        }] : []),
                         {
                             id: 'rolls',
                             label: 'Dice',

@@ -65,7 +65,7 @@ func main() {
 
 	queue := &summons{client: client, stream: botsStream, group: botsGroup, consumer: consumer}
 	seats := newSeats(ctx, queue, func(ctx context.Context, seat bot.Seat) {
-		bot.Play(ctx, url, seat, bot.Options{Delay: time.Duration(delayMs) * time.Millisecond, Expert: expert})
+		bot.Play(ctx, url, seat, bot.Options{Delay: time.Duration(delayMs) * time.Millisecond, Expert: expert, Manners: true})
 	})
 	if err := seats.run(ctx); err != nil {
 		log.Fatalf("bots: %v", err)

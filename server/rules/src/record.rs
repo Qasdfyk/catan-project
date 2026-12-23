@@ -2,7 +2,7 @@
 //! replay that reads a whole record back.
 
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::board::{Board, Port, Tile};
 use crate::chance::Recorded;
@@ -32,6 +32,53 @@ pub struct Event {
 
 pub const FORMAT: &str = "catan-game-record";
 pub const VERSION: i64 = 1;
+
+/// Describes the game as it starts, without events; call it before the first
+/// action, since the deck shrinks with every card bought. `bots` holds the
+/// level of each bot seat. The caller has the clock: `started_at` is ISO 8601.
+pub fn open_record(game: &Game, bots: &[Option<String>], game_id: &str, source: &str, started_at: &str) -> Value {
+    let state = game.to_doc();
+    let players: Vec<Value> = game
+        .players
+        .iter()
+        .enumerate()
+        .map(|(seat, p)| {
+            let (kind, level) = match &bots[seat] {
+                Some(level) => ("bot", Value::from(level.as_str())),
+                None => ("human", Value::Null),
+            };
+            json!({ "seat": seat, "name": p.name, "color": p.color, "kind": kind, "bot_level": level })
+        })
+        .collect();
+    // The game draws from the end of its list; the record keeps draw order
+    let deck: Vec<_> = game.dev_deck.iter().rev().collect();
+    json!({
+        "format": FORMAT,
+        "version": VERSION,
+        "source": source,
+        "game_id": game_id,
+        "started_at": started_at,
+        "finished_at": null,
+        "settings": SettingsDoc::from(game.settings.clone()),
+        "first_seat": game.setup_queue[0],
+        "players": players,
+        "board": { "tiles": state.board_tiles, "ports": state.ports, "robber": state.robber_hex },
+        // Nobody sees the deck: each card shows up in the event that draws it
+        "dev_deck": { "cards": deck, "visible_to": [] },
+        "events": [],
+        "result": null,
+    })
+}
+
+/// Adds the result. Points include hidden cards, as at the end of a real game.
+pub fn close_record(record: &mut Value, game: &Game, finished_at: &str) {
+    record["finished_at"] = finished_at.into();
+    record["result"] = json!({
+        "winner_seat": game.winner,
+        "victory_points": game.players.iter().map(|p| p.victory_points + p.hidden_points()).collect::<Vec<_>>(),
+        "turns": game.turn_number,
+    });
+}
 
 /// The part of a game record that sets up the game, and its events.
 #[derive(Debug, Clone, Deserialize)]
