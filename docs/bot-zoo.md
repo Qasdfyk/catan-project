@@ -1,10 +1,9 @@
 # Bot zoo
 
-The [analysis engine](https://github.com/Qasdfyk/catan-analysis-engine) will judge a move by
+The [analysis engine](https://github.com/Qasdfyk/catan-analysis-engine) judges a move by
 playing the rest of the game out many times. The opponents in those games must play the way
 different people do: if every simulated opponent played like the hard bot, a move that only
-works against the hard bot would look good. Later the same bots train a value network, where
-games of one style would teach it one style. So besides its three levels, the platform has a
+works against the hard bot would look good. So besides its three levels, the platform has a
 zoo: the hard bot's judgement turned by weights, in many combinations.
 
 The code is in `gateway/internal/bot/zoo.go`, the statistics in

@@ -240,6 +240,9 @@ label.check.share { padding-top: 12px; border-top: 1px solid var(--line); }
     grid-template: 'top' auto 'board' auto 'hand' auto 'side' auto / minmax(0, 1fr);
   }
   .board { height: auto; aspect-ratio: 1; }
+  /* The winner and the review button do not fit in one row on a phone */
+  .topbar:has(.topbar-review) { flex-wrap: wrap; gap: 6px 16px; }
+  .topbar:has(.topbar-review) .turn-status { flex: 1 0 100%; order: 1; }
   .side { border-left: 0; overflow: visible; }
   .log { flex: none; max-height: 200px; }
   .hand { gap: 4px; }
