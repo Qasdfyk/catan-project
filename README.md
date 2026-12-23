@@ -41,7 +41,8 @@ new room with the same seats and rules.
 Bots play at three levels, chosen by the host for each bot, and a fourth that searches. In 400 games against three medium
 bots an easy bot won 10% of the time and a hard bot 71.5%
 ([docs/benchmarks.md](docs/benchmarks.md#bot-tournament)). The hard bot saves for a goal,
-plans its roads toward the best free spot and offers trades to the other players.
+plans its roads toward the best free spot and offers trades to the other players; an offer
+nobody took it does not repeat for three turns.
 A fourth level, expert, is the hard bot with a search on top: for each decision it plays the
 game out many times from every move it could make, with the other hands drawn from what its
 seat has seen, and picks the move that won most. The search runs in

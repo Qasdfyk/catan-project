@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["app", "rules", "rules-py"]
+members = ["app", "rules", "rules-py", "rules-wasm"]
 
 [workspace.package]
 edition = "2024"
@@ -10,11 +10,20 @@ publish = false
 [workspace.dependencies]
 catan-rules = { path = "rules" }
 indexmap = { version = "2", features = ["serde"] }
-rand = "0.9"
+rand = { version = "0.9", default-features = false, features = ["std", "std_rng"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 thiserror = "2"
-uuid = { version = "1", features = ["v4"] }
+uuid = "1"
 
 [profile.release]
 debug = 1
+
+# The browser's copy of the rules (rules-wasm): small rather than fast, since a page downloads it
+[profile.web]
+inherits = "release"
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

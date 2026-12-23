@@ -42,6 +42,26 @@ A zoo bot is the hard level with three things set:
 positions, and before the change 5,765 decisions recorded from a tournament of hard and
 medium bots were replayed through the new code: every one came out the same.
 
+### Hard with manners
+
+With people at the table the hard level also keeps to a few manners
+(`gateway/internal/bot/manners.go`; the analysis engine has the same rules as `table_bot()`,
+and the expert searches over them).
+Planning each move from the state alone, a hard bot asked for the same card every turn: in 120
+games of four hard bots each made 18.3 offers a game, 2.3 of them were traded and 9.3 repeated
+one that had just been refused. With manners a bot
+
+- does not repeat an offer nobody took for three of its turns;
+- takes a trade that gives it more cards than it costs, if its goal gets no further away and
+  its hand stays within the discard limit;
+- of the players who took its offer picks the least dangerous, and none who is two points
+  from winning;
+- builds no road to nowhere just to get below the discard limit.
+
+They cost little strength: in 40,000 games of the engine's arena, one bot with manners against
+three without won 23.7% ± 0.4 (25% is even). Tournaments play without them, because their
+records are checked move by move against the engine's copy of the bots.
+
 ### Levels
 
 A zoo bot is a level string, `zoo:<archetype>:<personality>[:<seed>]`, for example

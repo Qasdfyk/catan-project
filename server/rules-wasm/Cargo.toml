@@ -1,0 +1,17 @@
+[package]
+name = "catan-rules-wasm"
+version = "0.1.0"
+description = "A game of catan-rules in the browser, without a server: one person against bots on a static page."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+name = "catan_table"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+catan-rules.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true

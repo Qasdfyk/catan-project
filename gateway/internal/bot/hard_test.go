@@ -212,7 +212,7 @@ func TestHardRoadHeadsForTheBestFreeCorner(t *testing.T) {
 	action := Decide(view, false, "hard", nil)
 
 	road := Position{action.Payload["hex"].(Hex), action.Payload["direction"].(int)}
-	h := player{view, styles["hard"], nil}.plan()
+	h := player{view, styles["hard"], nil, nil}.plan()
 	if !h.hasTarget || h.targetDist == 0 {
 		t.Fatalf("no target: %+v", h.target)
 	}
@@ -224,13 +224,13 @@ func TestHardRoadHeadsForTheBestFreeCorner(t *testing.T) {
 func TestHardSecondSettlementComplementsTheFirst(t *testing.T) {
 	view := setupView()
 	view.Public.Game.Settlements = []Building{{Position{Hex{1, 0, -1}, 5}, "red", "settlement"}}
-	h := player{view, styles["hard"], nil}.plan()
+	h := player{view, styles["hard"], nil, nil}.plan()
 	if h.production["wheat"] == 0 {
 		t.Fatalf("first settlement not counted: %v", h.production)
 	}
 	// A tile the bot already has is worth less on the second settlement
 	first := baseView()
-	empty := player{first, styles["hard"], nil}.plan()
+	empty := player{first, styles["hard"], nil, nil}.plan()
 	at := cornerOf(Position{Hex{0, 0, 0}, 0}.vertex())
 	if h.spotValue(at) >= empty.spotValue(at) {
 		t.Fatalf("no less worth with wheat already in hand: %v >= %v", h.spotValue(at), empty.spotValue(at))
@@ -248,7 +248,7 @@ func TestHardGoesForTheLongestRoadWhenClose(t *testing.T) {
 	aside, onward := Position{Hex{1, -1, 0}, 5}, Position{Hex{0, 0, 0}, 4}
 	view.Private.Legal.Roads = []Position{aside, onward}
 
-	h := player{view, styles["hard"], nil}.plan()
+	h := player{view, styles["hard"], nil, nil}.plan()
 	if length := h.board.longestRoad(nil); length != 4 {
 		t.Fatalf("longest road %d, want 4", length)
 	}

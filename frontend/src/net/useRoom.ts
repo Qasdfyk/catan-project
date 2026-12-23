@@ -28,7 +28,8 @@ export interface RoomConnection {
     sessionLost: boolean;
     chat: ChatMessage[];
     send: SendAction;
-    sendChat: (text: string) => void;
+    /** null where there is nobody to chat with. */
+    sendChat: ((text: string) => void) | null;
 }
 
 export const useRoom = (session: RoomSession): RoomConnection => {

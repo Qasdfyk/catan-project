@@ -162,8 +162,14 @@ func (h *plan) trade() *Action {
 				}
 			}
 		}
-		if made := h.offersMade(); made < h.Offers && made < len(offers) {
-			offer := offers[made]
+		made := h.offersMade()
+		next := made
+		if h.manners != nil {
+			// The first offer not refused lately, whatever was asked before it
+			next = slices.IndexFunc(offers, func(o [2]string) bool { return !h.manners.refused(o[0], o[1]) })
+		}
+		if made < h.Offers && next >= 0 && next < len(offers) {
+			offer := offers[next]
 			return &Action{"offer_trade", map[string]any{
 				"give": map[string]int{offer[0]: 1}, "get": map[string]int{offer[1]: 1},
 			}}
@@ -204,13 +210,30 @@ func (p player) followOffer(offer *Offer) *Action {
 		return nil
 	}
 	if missing(offer.Give, p.Private.Resources) == 0 {
-		for _, seat := range offer.AcceptedSeats {
+		partners := offer.AcceptedSeats
+		if p.manners != nil {
+			partners = p.safestPartner(partners)
+		}
+		for _, seat := range partners {
 			if p.Embargo < 2 || !p.embargoed(seat) {
 				return &Action{"confirm_trade", map[string]any{"partner_seat": seat}}
 			}
 		}
 	}
 	return &Action{"cancel_trade", nil}
+}
+
+// safestPartner is the least dangerous of the players who took the offer, and
+// nobody if that one is about to win.
+func (p player) safestPartner(seats []int) []int {
+	if len(seats) == 0 {
+		return nil
+	}
+	best := slices.MinFunc(seats, func(a, b int) int { return p.threat(a) - p.threat(b) })
+	if p.Public.Players[best].VictoryPoints+2 >= p.victoryPoints() {
+		return nil
+	}
+	return []int{best}
 }
 
 // embargoed says if a wary bot keeps its cards from this player: the
@@ -242,9 +265,25 @@ func (h *plan) shed() *Action {
 		if road, ok := h.roadToward(legal.Roads); ok {
 			return &Action{"build_road", position(road)}
 		}
-		return &Action{"build_road", position(h.lookAhead(legal.Roads))}
+		if h.manners == nil || h.leadsSomewhere(legal.Roads) {
+			return &Action{"build_road", position(h.lookAhead(legal.Roads))}
+		}
 	}
 	return nil
+}
+
+// leadsSomewhere says if a free corner is within two more roads of one of these.
+func (h *plan) leadsSomewhere(options []Position) bool {
+	for _, option := range options {
+		for _, end := range option.side() {
+			for at := range h.board.distances([]corner{end}, 2) {
+				if h.board.free(at) {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 // hardDiscard gives up what the goal does not need first.
@@ -381,6 +420,10 @@ func (p player) hardAnswer() *Action {
 		}
 		before, then := missing(h.goal.cost, hand), missing(h.goal.cost, after)
 		accept = then < before || (p.Neutral && then == before)
+		if p.manners != nil && then == before && sum(offer.Give) > sum(offer.Get) {
+			// More cards for fewer, and the goal no further away
+			accept = sum(after) <= p.discardLimit()
+		}
 	}
 	return &Action{"respond_trade", map[string]any{"accept": accept}}
 }
