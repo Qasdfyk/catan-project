@@ -41,6 +41,15 @@ interface BoardProps {
 
 const points = (corners: Point[]) => corners.map(({ x, y }) => `${x},${y}`).join(' ');
 
+/** The outline of a tile, scaled around its middle. */
+const scaledHex = (hex: HexCoords, scale: number) => {
+    const center = hexToPixel(hex);
+    return points(hexCorners(hex).map(({ x, y }) => ({
+        x: center.x + (x - center.x) * scale,
+        y: center.y + (y - center.y) * scale,
+    })));
+};
+
 const positionKey = (kind: string, { hex, direction }: Position) =>
     `${kind}-${hex.q}-${hex.r}-${direction}`;
 
@@ -91,19 +100,12 @@ const Coast = memo(({ layout }: { layout: string }) => {
         const [q, r] = key.split(',').map(Number);
         return { q, r, s: -q - r };
     });
-    const grown = (hex: HexCoords, scale: number) => {
-        const center = hexToPixel(hex);
-        return points(hexCorners(hex).map(({ x, y }) => ({
-            x: center.x + (x - center.x) * scale,
-            y: center.y + (y - center.y) * scale,
-        })));
-    };
     return (
         <g className="coast" aria-hidden="true">
             <g opacity={0.45}>
-                {hexes.map((hex) => <polygon key={hexKey(hex)} className="coast-shallow" points={grown(hex, 1.12)} />)}
+                {hexes.map((hex) => <polygon key={hexKey(hex)} className="coast-shallow" points={scaledHex(hex, 1.12)} />)}
             </g>
-            {hexes.map((hex) => <polygon key={hexKey(hex)} className="coast-sand" points={grown(hex, 1.09)} />)}
+            {hexes.map((hex) => <polygon key={hexKey(hex)} className="coast-sand" points={scaledHex(hex, 1.09)} />)}
         </g>
     );
 });
@@ -254,125 +256,135 @@ export const Board = ({
         ? producingKeys.has(hexKey(tile.hex))
         : game.dice_roll !== null && tile.number === game.dice_roll);
 
+    // The marks and the targets pulse, and a repaint of the board's art takes longer than a
+    // frame. So each has a layer of its own over the board: only the opacity of a whole layer
+    // is animated, which the browser does without painting anything again.
     return (
-        <svg className="board" viewBox={VIEW_BOX} role="img" aria-label="Game board">
-            <ArtDefs />
-            <Coast layout={game.board_tiles.map((tile) => hexKey(tile.hex)).join('|')} />
+        <div className="board-layers">
+            <svg className="board" viewBox={VIEW_BOX} role="img" aria-label="Game board">
+                <ArtDefs />
+                <Coast layout={game.board_tiles.map((tile) => hexKey(tile.hex)).join('|')} />
 
-            {game.board_tiles.map((tile) => (
-                <Tile
-                    key={`${tile.hex.q}-${tile.hex.r}`}
-                    q={tile.hex.q}
-                    r={tile.hex.r}
-                    s={tile.hex.s}
-                    resource={tile.resource}
-                    number={tile.number}
-                    rolled={isRolled(tile)}
-                />
-            ))}
+                {game.board_tiles.map((tile) => (
+                    <Tile
+                        key={`${tile.hex.q}-${tile.hex.r}`}
+                        q={tile.hex.q}
+                        r={tile.hex.r}
+                        s={tile.hex.s}
+                        resource={tile.resource}
+                        number={tile.number}
+                        rolled={isRolled(tile)}
+                    />
+                ))}
 
-            {/* Above all tiles, so a neighbour never covers the outline */}
-            {game.board_tiles.filter(isRolled).map((tile) => (
-                <polygon
-                    key={`rolled-${hexKey(tile.hex)}`}
-                    className="rolled-outline"
-                    points={points(hexCorners(tile.hex))}
-                />
-            ))}
+                {/* Above all tiles, so a neighbour never covers the outline */}
+                {game.board_tiles.filter(isRolled).map((tile) => (
+                    <polygon
+                        key={`rolled-${hexKey(tile.hex)}`}
+                        className="rolled-outline"
+                        points={points(hexCorners(tile.hex))}
+                    />
+                ))}
 
-            {game.ports.map((port) => (
-                <PortMark key={positionKey('port', port.vertices[0])} port={port} />
-            ))}
+                {game.ports.map((port) => (
+                    <PortMark key={positionKey('port', port.vertices[0])} port={port} />
+                ))}
 
-            {game.robber_hex && <Robber hex={game.robber_hex} />}
+                {game.robber_hex && <Robber hex={game.robber_hex} />}
 
-            {targets.robberHexes.map((hex) => (
-                <polygon
-                    key={`robber-${hex.q}-${hex.r}`}
-                    className="target target-hex"
-                    data-target={`robber ${hex.q},${hex.r}`}
-                    points={points(hexCorners(hex))}
-                    onClick={() => onRobber(hex)}
-                />
-            ))}
+                {recent && <RecentRoads recent={recent} />}
 
-            {recent && <RecentRoads recent={recent} />}
+                {game.roads.map((road) => {
+                    const [from, to] = getEdgeEndpoints(road);
+                    return (
+                        <g key={positionKey('road', road)} data-road={road.color}>
+                            <title>Road of {nameOf(road.color)}</title>
+                            <line className="road-outline" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
+                            <line
+                                className="road"
+                                stroke={PLAYER_COLORS[road.color]}
+                                x1={from.x}
+                                y1={from.y}
+                                x2={to.x}
+                                y2={to.y}
+                            />
+                        </g>
+                    );
+                })}
 
-            {game.roads.map((road) => {
-                const [from, to] = getEdgeEndpoints(road);
-                return (
-                    <g key={positionKey('road', road)} data-road={road.color}>
-                        <title>Road of {nameOf(road.color)}</title>
-                        <line className="road-outline" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
-                        <line
-                            className="road"
-                            stroke={PLAYER_COLORS[road.color]}
-                            x1={from.x}
-                            y1={from.y}
-                            x2={to.x}
-                            y2={to.y}
+                {game.settlements.map((building) => {
+                    const at = getVertexCoords(building);
+                    const Piece = building.type === 'city' ? City : Settlement;
+                    return (
+                        <g key={positionKey('building', building)} data-building={building.type}>
+                            <title>{building.type} of {nameOf(building.owner)}</title>
+                            <Piece at={at} color={PLAYER_COLORS[building.owner]} />
+                        </g>
+                    );
+                })}
+            </svg>
+            {recent && (
+                <svg className="board-layer board-marks" viewBox={VIEW_BOX} aria-hidden="true">
+                    <RecentMarks recent={recent} />
+                </svg>
+            )}
+            <svg className="board-layer board-targets" viewBox={VIEW_BOX}>
+                {/* A little smaller than the tile, clear of the roads around it */}
+                {targets.robberHexes.map((hex) => (
+                    <polygon
+                        key={`robber-${hex.q}-${hex.r}`}
+                        className="target target-hex"
+                        data-target={`robber ${hex.q},${hex.r}`}
+                        points={scaledHex(hex, 0.86)}
+                        onClick={() => onRobber(hex)}
+                    />
+                ))}
+
+                {targets.roads.map((road) => {
+                    const [from, to] = getEdgeEndpoints(road);
+                    return (
+                        <g
+                            key={positionKey('target-road', road)}
+                            className="target target-road"
+                            data-target={positionLabel('road', road)}
+                            onClick={() => onRoad(road)}
+                        >
+                            <line className="target-road-mark" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
+                            <line className="target-road-hit" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
+                        </g>
+                    );
+                })}
+
+                {targets.settlements.map((position) => {
+                    const at = getVertexCoords(position);
+                    return (
+                        <circle
+                            key={positionKey('target-settlement', position)}
+                            className="target target-vertex"
+                            data-target={positionLabel('settlement', position)}
+                            cx={at.x}
+                            cy={at.y}
+                            r={13}
+                            onClick={() => onSettlement(position)}
                         />
-                    </g>
-                );
-            })}
+                    );
+                })}
 
-            {targets.roads.map((road) => {
-                const [from, to] = getEdgeEndpoints(road);
-                return (
-                    <g
-                        key={positionKey('target-road', road)}
-                        className="target target-road"
-                        data-target={positionLabel('road', road)}
-                        onClick={() => onRoad(road)}
-                    >
-                        <line className="target-road-mark" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
-                        <line className="target-road-hit" x1={from.x} y1={from.y} x2={to.x} y2={to.y} />
-                    </g>
-                );
-            })}
-
-            {game.settlements.map((building) => {
-                const at = getVertexCoords(building);
-                const Piece = building.type === 'city' ? City : Settlement;
-                return (
-                    <g key={positionKey('building', building)} data-building={building.type}>
-                        <title>{building.type} of {nameOf(building.owner)}</title>
-                        <Piece at={at} color={PLAYER_COLORS[building.owner]} />
-                    </g>
-                );
-            })}
-
-            {recent && <RecentMarks recent={recent} />}
-
-            {targets.settlements.map((position) => {
-                const at = getVertexCoords(position);
-                return (
-                    <circle
-                        key={positionKey('target-settlement', position)}
-                        className="target target-vertex"
-                        data-target={positionLabel('settlement', position)}
-                        cx={at.x}
-                        cy={at.y}
-                        r={13}
-                        onClick={() => onSettlement(position)}
-                    />
-                );
-            })}
-
-            {targets.cities.map((position) => {
-                const at = getVertexCoords(position);
-                return (
-                    <circle
-                        key={positionKey('target-city', position)}
-                        className="target target-vertex"
-                        data-target={positionLabel('city', position)}
-                        cx={at.x}
-                        cy={at.y}
-                        r={22}
-                        onClick={() => onCity(position)}
-                    />
-                );
-            })}
-        </svg>
+                {targets.cities.map((position) => {
+                    const at = getVertexCoords(position);
+                    return (
+                        <circle
+                            key={positionKey('target-city', position)}
+                            className="target target-vertex"
+                            data-target={positionLabel('city', position)}
+                            cx={at.x}
+                            cy={at.y}
+                            r={22}
+                            onClick={() => onCity(position)}
+                        />
+                    );
+                })}
+            </svg>
+        </div>
     );
 };

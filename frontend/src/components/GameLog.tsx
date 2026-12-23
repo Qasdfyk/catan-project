@@ -1,6 +1,6 @@
 import type { Player } from '../types/game';
-import { addressed, LOG_ICONS, logKind, splitNames } from '../utils/gameLog';
-import { PLAYER_TEXT_COLORS } from '../utils/labels';
+import { LOG_ICONS, logKind } from '../utils/gameLog';
+import { LogText } from './LogText';
 
 interface GameLogProps {
     log: string[];
@@ -18,15 +18,7 @@ export const GameLog = ({ log, players }: GameLogProps) => (
                 return (
                     <li key={log.length - index} className={`log-${kind}`}>
                         <span className="log-icon" title={icon.label} aria-hidden="true">{icon.glyph}</span>
-                        <span>
-                            {splitNames(addressed(entry), players).map((part, partIndex) => part.player ? (
-                                <strong
-                                    key={partIndex}
-                                    className="log-player"
-                                    style={{ color: PLAYER_TEXT_COLORS[part.player.color] }}
-                                >{part.text}</strong>
-                            ) : part.text)}
-                        </span>
+                        <LogText entry={entry} players={players} />
                     </li>
                 );
             })}

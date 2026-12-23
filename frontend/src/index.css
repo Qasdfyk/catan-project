@@ -112,11 +112,11 @@ label.check.share { padding-top: 12px; border-top: 1px solid var(--line); }
 .dot.online { background: #2ea043; }
 .dot.bot { border-radius: 2px; background: var(--accent); }
 
-/* The board, side panel and hand each own a grid area, so nothing overlaps. */
+/* The board, side panel and hand each own a grid area; popups open over the board (components/game.css). */
 .game {
   height: 100%;
   display: grid;
-  grid-template: 'top top' auto 'board side' minmax(0, 1fr) 'hand side' auto / minmax(0, 1fr) 340px;
+  grid-template: 'top top' auto 'board side' minmax(0, 1fr) 'hand hand' auto / minmax(0, 1fr) 340px;
 }
 
 .topbar {
@@ -159,7 +159,7 @@ label.check.share { padding-top: 12px; border-top: 1px solid var(--line); }
   color: #fff;
 }
 
-.board-area { grid-area: board; min-height: 0; min-width: 0; background: var(--sea); padding: 4px; }
+.board-area { grid-area: board; min-height: 0; min-width: 0; padding: 4px; }
 
 .side {
   grid-area: side;
@@ -173,7 +173,6 @@ label.check.share { padding-top: 12px; border-top: 1px solid var(--line); }
 }
 
 .panel { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow); }
-.panel.notice { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 
 .rules { margin: -4px 0 6px; font-size: 12px; }
 
@@ -186,15 +185,6 @@ label.check.share { padding-top: 12px; border-top: 1px solid var(--line); }
 .button-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .button-row button { flex: 1; }
 
-.trade-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
-.panel[aria-label='Trade with the bank'] > button { width: 100%; }
-
-.discard-rows { display: grid; gap: 6px; margin: 8px 0; }
-.discard-row { display: grid; grid-template-columns: 1fr 34px 24px 34px 48px; align-items: center; gap: 6px; text-align: center; }
-.discard-row > span:first-child { text-align: left; }
-.discard-row button { padding: 2px 0; }
-.panel.notice > button.primary { width: 100%; }
-
 .log { flex: 1; min-height: 120px; overflow-y: auto; }
 .log ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; font-size: 13px; }
 .log li { display: flex; align-items: baseline; gap: 6px; }
@@ -205,60 +195,31 @@ label.check.share { padding-top: 12px; border-top: 1px solid var(--line); }
 .log-timeout .log-icon, .log-bank .log-icon, .log-robber .log-icon { color: var(--danger); }
 .log-longest_road .log-icon, .log-largest_army .log-icon, .log-win .log-icon { color: var(--highlight); }
 
-.handbar {
-  grid-area: hand;
-  padding: 10px 12px;
-  border-top: 3px solid var(--wood-dark);
-  background:
-    repeating-linear-gradient(90deg, rgba(0, 0, 0, .06) 0 2px, transparent 2px 11px),
-    linear-gradient(#8a5a33, var(--wood));
-}
-.hand { display: flex; justify-content: center; gap: 8px; }
-/* A resource card: picture on top, how many below */
-.card-pile {
-  display: grid;
-  justify-items: center;
-  align-content: start;
-  gap: 2px;
-  width: 66px;
-  padding: 0 0 4px;
-  overflow: visible;
-  border: 2px solid #fffaf0;
-  border-radius: 8px;
-  background: var(--surface);
-  box-shadow: 0 2px 0 rgba(0, 0, 0, .25), 0 4px 10px rgba(0, 0, 0, .25);
-}
-.card-art { display: grid; place-items: center; width: 100%; height: 40px; border-radius: 6px 6px 0 0; box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .15); }
-.card-pile strong { font-size: 20px; line-height: 1.1; }
-.card-pile span { font-size: 11px; color: var(--muted); }
-.card-pile.empty { opacity: .55; }
-
 @media (max-width: 860px) {
   .game {
     height: auto;
     min-height: 100%;
-    grid-template: 'top' auto 'board' auto 'hand' auto 'side' auto / minmax(0, 1fr);
+    /* The hand comes last, so that sticking to the bottom it is in view wherever the page is scrolled */
+    grid-template: 'top' auto 'board' auto 'side' 1fr 'hand' auto / minmax(0, 1fr);
   }
   .board { height: auto; aspect-ratio: 1; }
-  /* The winner and the review button do not fit in one row on a phone */
-  .topbar:has(.topbar-review) { flex-wrap: wrap; gap: 6px 16px; }
-  .topbar:has(.topbar-review) .turn-status { flex: 1 0 100%; order: 1; }
+  /* The title and the dice in one row, what to do under them: always two rows, so the
+     board below keeps its place when the dice appear or the text gets longer */
+  .topbar { flex-wrap: wrap; align-content: space-between; gap: 0 14px; height: 74px; padding: 7px 12px; }
+  .topbar .dice, .topbar-review { margin-left: auto; }
+  /* One row has no room for the dice next to these */
+  .topbar:has(.topbar-review, .leave) .dice { display: none; }
+  .turn-status { flex: 1 0 100%; order: 1; flex-wrap: nowrap; min-height: 24px; }
+  .status-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .turn-status .status-text, .turn-status.act .status-text { font-size: 14px; }
   .side { border-left: 0; overflow: visible; }
   .log { flex: none; max-height: 200px; }
-  .hand { gap: 4px; }
-  .card-pile { width: 60px; }
 }
 
 button.link { margin-left: 8px; padding: 0 4px; border: 0; background: none; box-shadow: none; color: var(--accent); text-decoration: underline; }
 button.link:hover:not(:disabled) { background: none; color: var(--accent-dark); }
 button.link:active:not(:disabled) { transform: none; }
 button.full { width: 100%; margin-top: 8px; }
-
-.dev-cards { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
-.dev-cards li { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.dev-cards button { padding: 2px 10px; }
-
-.offer-terms { margin: 0 0 8px; font-size: 14px; line-height: 1.5; }
 
 .chat ol { list-style: none; margin: 0 0 6px; padding: 0; max-height: 110px; overflow-y: auto; font-size: 13px; }
 .chat li { overflow-wrap: anywhere; }
@@ -311,19 +272,16 @@ a.button:not(.primary):hover { background: var(--surface-2); }
   100% { transform: rotate(0) scale(1); }
 }
 
-.player { align-items: flex-start; padding: 6px; }
-.player > .swatch, .player > .dot { margin-top: 3px; }
-.player-main { flex: 1; min-width: 0; display: grid; gap: 1px; }
-.player-stats { flex-wrap: wrap; gap: 2px 8px; font-size: 12px; color: var(--muted); white-space: normal; }
-.points { white-space: nowrap; }
+.player { align-items: flex-start; padding: 7px 8px; }
+.player > .swatch { width: 16px; height: 16px; margin-top: 2px; }
+.player-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.player-name { font-weight: 600; }
+.player-name .muted { font-weight: 400; font-size: 13px; }
+.player-stats { flex-wrap: wrap; gap: 2px 12px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.player-stats > span { display: inline-flex; align-items: center; gap: 3px; }
+.player-stats .award { color: var(--accent-dark); font-weight: 700; }
+.points { white-space: nowrap; font-size: 16px; }
 
-/* Three columns: what the roll brought, the cards, the turn buttons. The cards keep
-   their place whatever appears beside them. */
-.handbar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 16px; }
-.hand-side { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.hand-side.left { justify-content: flex-end; }
-.handbar button.big { width: auto; min-width: 140px; }
-.card-pile { position: relative; }
 .change { position: absolute; top: -12px; right: -6px; padding: 0 6px; border-radius: 10px; font-style: normal; font-weight: 700; font-size: 13px; color: #fff; animation: float-up .3s ease-out; }
 .change.gain { background: var(--gain); }
 .change.loss { background: var(--danger); }
@@ -339,9 +297,6 @@ a.button:not(.primary):hover { background: var(--surface-2); }
   100% { opacity: 0; }
 }
 
-.cost { display: inline-flex; gap: 2px; margin-left: 4px; vertical-align: middle; }
-.cost i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .35); }
-
 .overlay { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 16px; background: rgba(10, 30, 45, .6); }
 .ranking { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .ranking li { display: flex; align-items: center; gap: 8px; }
@@ -353,11 +308,6 @@ a.button:not(.primary):hover { background: var(--surface-2); }
 
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
-}
-
-@media (max-width: 860px) {
-  .handbar { grid-template-columns: minmax(0, 1fr); justify-items: center; gap: 8px; position: sticky; bottom: 0; z-index: 5; }
-  .hand-side.left:empty { display: none; }
 }
 
 .swatch.small { display: inline-block; width: 9px; height: 9px; margin-right: 4px; }

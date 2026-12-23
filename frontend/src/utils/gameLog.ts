@@ -44,7 +44,8 @@ export const logKind = (entry: string): LogKind =>
 export const addressed = (entry: string): string =>
     entry
         .replace(/^You's /, 'Your ')
-        .replace(/^You (has|offers) /, (_, verb: string) => (verb === 'has' ? 'You have ' : 'You offer '));
+        .replace(/^You (has|offers) /, (_, verb: string) => (verb === 'has' ? 'You have ' : 'You offer '))
+        .replace(/ from You\.$/, ' from you.');
 
 export interface LogPart {
     text: string;
