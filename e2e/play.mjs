@@ -102,6 +102,16 @@ const handOf = async (page) => {
     return hand;
 };
 
+// The trade popup, open on one of its two sides.
+const openTrade = async (page, side) => {
+    const panel = page.getByRole('region', { name: 'Trade', exact: true });
+    if ((await panel.count()) === 0) {
+        await page.getByRole('region', { name: 'Build' }).getByRole('button', { name: 'Trade' }).click();
+    }
+    await panel.getByRole('tab', { name: side }).click();
+    return panel;
+};
+
 // Trades the largest pile for the smallest one, at most once per turn.
 const tryTrade = async (page) => {
     const hand = await handOf(page);
@@ -109,15 +119,20 @@ const tryTrade = async (page) => {
     const [most, least] = [byCount[0], byCount[byCount.length - 1]];
     if (hand[most] < 2 || hand[most] - hand[least] < 2) return false;
 
-    const panel = page.getByRole('region', { name: 'Trade with the bank' });
-    const [give, get] = await panel.getByRole('combobox').all();
-    await give.selectOption(most);
-    await get.selectOption(least);
-    const trade = panel.getByRole('button', { name: 'Trade' });
-    if (await trade.isDisabled()) return false;
-    await act(page, () => trade.click());
-    seen.trades += 1;
-    return true;
+    const panel = await openTrade(page, 'With the bank');
+    const give = panel.getByRole('button', { name: `Give ${most}` });
+    const get = panel.getByRole('button', { name: `Get ${least}` });
+    if (await give.isEnabled()) {
+        await give.click();
+        if (await get.isEnabled()) {
+            await get.click();
+            await act(page, () => panel.getByRole('button', { name: /^Trade \d/ }).click());
+            seen.trades += 1;
+            return true;
+        }
+    }
+    await panel.getByRole('button', { name: 'Close' }).click();
+    return false;
 };
 
 const tryBuild = async (page, label, prefix, counter) => {
@@ -138,16 +153,20 @@ const tryPlayCard = async (page) => {
     if ((await play.count()) === 0) return false;
 
     await pick(await play.all()).click();
-    const confirm = panel.getByRole('button', { name: 'Confirm' });
-    if (await confirm.isVisible()) await act(page, () => confirm.click());
-    else await page.waitForTimeout(100);
+    const confirm = page.getByRole('button', { name: 'Confirm' });
+    if (await confirm.isVisible()) {
+        await page.getByRole('button', { name: /^Take / }).first().click();
+        const second = page.getByRole('button', { name: /^And take / });
+        if (await second.count()) await second.last().click();
+        await act(page, () => confirm.click());
+    } else await page.waitForTimeout(100);
     seen.cardsPlayed += 1;
     return true;
 };
 
 const tryBuyCard = async (page) => {
     const buy = page.getByRole('button', { name: 'Buy a card' });
-    if ((await buy.count()) === 0) return false;
+    if (await buy.isDisabled()) return false;
     await act(page, () => buy.click());
     seen.cardsBought += 1;
     return true;
@@ -160,8 +179,7 @@ const tryOffer = async (page) => {
     const get = Object.keys(hand).find((resource) => resource !== give);
     if (!give) return false;
 
-    await page.getByRole('button', { name: 'Trade with players' }).click();
-    const panel = page.getByRole('region', { name: 'Offer a trade' });
+    const panel = await openTrade(page, 'With players');
     await panel.getByRole('button', { name: `Give one ${give} more` }).click();
     await panel.getByRole('button', { name: `Get one ${get} more` }).click();
     await act(page, () => panel.getByRole('button', { name: 'Offer', exact: true }).click());

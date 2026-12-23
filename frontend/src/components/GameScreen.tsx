@@ -1,31 +1,27 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { RoomConnection } from '../net/useRoom';
 import type { GameView, LegalMoves, Player, Position, PrivateState, PublicState } from '../types/game';
+import { ActionBar, type BuildMode } from './ActionBar';
 import { Board, type BoardTargets } from './Board';
 import { ChatPanel } from './ChatPanel';
-import { CostDots } from './CostDots';
 import { Dice } from './Dice';
-import { DevCardsPanel } from './DevCardsPanel';
-import { DiscardDialog } from './DiscardDialog';
+import { CardChoice, DevCards, type ChoiceCard } from './DevCards';
 import { GameLog } from './GameLog';
-import { PlayerTradePanel, TradeOfferPanel } from './PlayerTrade';
+import { CardsIcon, DevCardIcon, KnightIcon, RoadIcon } from './Icons';
+import { LogText } from './LogText';
+import { DiscardPopup, OfferPopup, OwnOfferPopup, StealPopup, TradePopup, type TradeWith } from './Popups';
 import { ResourceCards } from './ResourceCards';
 import { CardGainBadge, RollGains } from './RollGains';
 import { RollStats } from './RollStats';
 import { SideTabs } from './SideTabs';
-import { TradePanel } from './TradePanel';
 import { TurnTimer } from './TurnTimer';
 import { botLabel } from '../utils/bots';
 import { PLAYER_COLORS, PLAYER_TEXT_COLORS } from '../utils/labels';
 import { settingsSummary } from '../utils/settings';
 import { turnPrompt } from '../utils/turnPrompt';
+import { useAnnouncement } from '../utils/useAnnouncement';
 import { useChanges } from '../utils/useChanges';
-
-type BuildMode = 'settlement' | 'road' | 'city' | null;
-
-const ROAD_COST = { wood: 1, brick: 1 };
-const SETTLEMENT_COST = { wood: 1, brick: 1, wheat: 1, sheep: 1 };
-const CITY_COST = { ore: 3, wheat: 2 };
+import './game.css';
 
 const NO_TARGETS: BoardTargets = { settlements: [], roads: [], cities: [], robberHexes: [] };
 
@@ -52,6 +48,8 @@ interface GameScreenProps {
     gameOverAgain?: boolean;
     /** Something next to the title: a way out of the game, on a page that needs one. */
     menu?: ReactNode;
+    /** Offers are declined for this player; without it the choice is not shown. */
+    autoDecline?: { on: boolean; set: (on: boolean) => void };
 }
 
 /**
@@ -59,14 +57,18 @@ interface GameScreenProps {
  * (pages/RoomPage) and a table inside a static page (the site of
  * catan-analysis-engine) hand it the same views and the same `send`.
  */
-export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgain = false, menu }: GameScreenProps) => {
+export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgain = false, menu, autoDecline }: GameScreenProps) => {
     const game = state.game as GameView;
     const players = state.players as Player[];
     const { send } = room;
 
     const [buildMode, setBuildMode] = useState<BuildMode>(null);
+    /** A choice the player opened: a trade, or the resources of a development card. */
+    const [choice, setChoice] = useState<'trade' | ChoiceCard | null>(null);
+    const [tradeSide, setTradeSide] = useState<TradeWith>('players');
     const [winnerClosed, setWinnerClosed] = useState(false);
     const changes = useChanges(state, mine.resources);
+    const news = useAnnouncement(game.log, players[mine.seat]);
     // Chat messages that arrived while the chat tab was closed
     const [shownTab, setShownTab] = useState('log');
     const [chatSeen, setChatSeen] = useState(0);
@@ -108,10 +110,82 @@ export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgai
         setBuildMode(null);
     };
 
-    const toggleMode = (mode: BuildMode) => setBuildMode(buildMode === mode ? null : mode);
+    const toggleMode = (mode: BuildMode) => {
+        setChoice(null);
+        setBuildMode(buildMode === mode ? null : mode);
+    };
+    const open = (next: 'trade' | ChoiceCard | null) => {
+        setBuildMode(null);
+        setChoice(next);
+    };
 
     const canRoll = isMyTurn && game.turn_phase === 'roll_dice';
     const canEndTurn = isMyTurn && inMain;
+    const endTurn = useCallback(() => {
+        setBuildMode(null);
+        setChoice(null);
+        send('end_turn');
+    }, [send]);
+
+    const placing = canEndTurn ? buildMode : null;
+    const onBoard = isMyTurn && ['setup', 'move_robber', 'road_building'].includes(game.turn_phase);
+    const hint = placing ? `Pick a spot for the ${placing}.` : onBoard ? prompt.text : null;
+
+    // On a phone the page may be scrolled down to the players when the next click belongs on the board
+    const boardArea = useRef<HTMLDivElement>(null);
+    const needsBoard = hint !== null;
+    useEffect(() => {
+        const board = boardArea.current;
+        if (needsBoard && board && board.getBoundingClientRect().top < 0) board.scrollIntoView();
+    }, [needsBoard]);
+
+    // One at a time: what the game waits for comes before what the player opened
+    const offer = game.trade_offer;
+    const popup = (() => {
+        if (legal.must_discard > 0) {
+            return (
+                <DiscardPopup
+                    required={legal.must_discard}
+                    limit={state.settings.discard_limit}
+                    resources={mine.resources}
+                    send={send}
+                />
+            );
+        }
+        if (legal.steal_targets.length > 0) {
+            return <StealPopup targets={legal.steal_targets} players={players} send={send} />;
+        }
+        if (offer && offer.proposer_seat === mine.seat) {
+            return <OwnOfferPopup offer={offer} players={players} mine={mine} send={send} />;
+        }
+        if (offer) {
+            return (
+                <OfferPopup
+                    offer={offer}
+                    players={players}
+                    mine={mine}
+                    send={send}
+                    onDeclineAll={autoDecline && (() => autoDecline.set(true))}
+                />
+            );
+        }
+        if (choice === 'trade') {
+            return canEndTurn && (
+                <TradePopup
+                    mine={mine}
+                    bank={game.bank}
+                    side={tradeSide}
+                    onSide={setTradeSide}
+                    send={send}
+                    onClose={() => setChoice(null)}
+                />
+            );
+        }
+        if (choice && legal.playable_dev_cards.includes(choice)) {
+            return <CardChoice key={choice} card={choice} send={send} onClose={() => setChoice(null)} />;
+        }
+        return null;
+    })();
 
     useEffect(() => {
         document.title = isMyTurn ? 'Your turn · Catan' : 'Catan';
@@ -123,16 +197,16 @@ export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgai
             const target = event.target as HTMLElement;
             if (['INPUT', 'SELECT', 'TEXTAREA'].includes(target.tagName)) return;
 
-            if (event.key === 'Escape') setBuildMode(null);
-            if (event.key === 'r' && canRoll) send('roll_dice');
-            if (event.key === 'e' && canEndTurn) {
+            if (event.key === 'Escape') {
                 setBuildMode(null);
-                send('end_turn');
+                setChoice(null);
             }
+            if (event.key === 'r' && canRoll) send('roll_dice');
+            if (event.key === 'e' && canEndTurn) endTurn();
         };
         window.addEventListener('keydown', handleKey);
         return () => window.removeEventListener('keydown', handleKey);
-    }, [canRoll, canEndTurn, send]);
+    }, [canRoll, canEndTurn, endTurn, send]);
 
     return (
         <div className={isMyTurn ? 'game my-turn' : 'game'}>
@@ -171,7 +245,7 @@ export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgai
 
             {room.error && <div className="toast" role="alert">{room.error}</div>}
 
-            <div className="board-area">
+            <div className="board-area" ref={boardArea}>
                 <Board
                     game={game}
                     players={players}
@@ -183,6 +257,11 @@ export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgai
                     producing={changes.roll?.producing ?? []}
                     recent={changes.built}
                 />
+                <div className="board-notices">
+                    {news && !game.is_game_over && (
+                        <p className="board-news" role="status"><LogText entry={news} players={players} /></p>
+                    )}
+                </div>
             </div>
 
             <aside className="side">
@@ -195,9 +274,11 @@ export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgai
                             className={player.seat === game.current_seat ? 'player active' : 'player'}
                         >
                             <span className="swatch" style={{ background: PLAYER_COLORS[player.color] }} />
-                            <span className={room.online.includes(player.seat) ? 'dot online' : 'dot'} title="Connection" />
                             <span className="player-main">
                                 <span className="player-name">
+                                    {!player.is_bot && room.sendChat && (
+                                        <span className={room.online.includes(player.seat) ? 'dot online' : 'dot'} title="Connection" />
+                                    )}
                                     {player.name}
                                     {player.seat === mine.seat && player.name !== 'You' && <span className="muted"> (you)</span>}
                                     {player.is_bot && <span className="muted"> ({botLabel(player.bot_level)})</span>}
@@ -211,14 +292,14 @@ export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgai
                                     )}
                                 </span>
                                 <span className="player-stats">
-                                    <span title="Resource cards">{player.card_count} {player.card_count === 1 ? 'card' : 'cards'}</span>
-                                    <span title="Development cards">{player.dev_card_count} dev</span>
-                                    <span title="Road length">
-                                        road {player.road_length}
+                                    <span title="Resource cards"><CardsIcon size={16} />{player.card_count}</span>
+                                    <span title="Development cards"><DevCardIcon size={16} />{player.dev_card_count}</span>
+                                    <span title="Road length" className={game.longest_road_holder === player.color ? 'award' : undefined}>
+                                        <RoadIcon size={16} />{player.road_length}
                                         {game.longest_road_holder === player.color && ' ★'}
                                     </span>
-                                    <span title="Knights played">
-                                        army {player.knights_played}
+                                    <span title="Knights played" className={game.largest_army_holder === player.color ? 'award' : undefined}>
+                                        <KnightIcon size={16} />{player.knights_played}
                                         {game.largest_army_holder === player.color && ' ★'}
                                     </span>
                                 </span>
@@ -230,69 +311,20 @@ export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgai
                     ))}
                 </section>
 
-                {legal.must_discard > 0 && (
-                    <DiscardDialog required={legal.must_discard} resources={mine.resources} send={send} />
+                {autoDecline && (
+                    <label className="panel switch">
+                        <span>
+                            Decline trade offers for me
+                            <small>{autoDecline.on ? 'The bots trade among themselves.' : 'Every offer asks you.'}</small>
+                        </span>
+                        <input
+                            type="checkbox"
+                            role="switch"
+                            checked={autoDecline.on}
+                            onChange={(event) => autoDecline.set(event.target.checked)}
+                        />
+                    </label>
                 )}
-
-                {legal.steal_targets.length > 0 && (
-                    <section className="panel notice" aria-label="Steal">
-                        <h2>Steal a card from</h2>
-                        <div className="button-row">
-                            {legal.steal_targets.map((seat) => (
-                                <button key={seat} onClick={() => send('steal', { victim_seat: seat })}>
-                                    {players[seat].name}
-                                </button>
-                            ))}
-                        </div>
-                    </section>
-                )}
-
-                {game.trade_offer && (
-                    <TradeOfferPanel
-                        offer={game.trade_offer}
-                        players={players}
-                        mine={mine}
-                        send={send}
-                    />
-                )}
-
-                {isMyTurn && inMain && (
-                    <>
-                        <section className="panel" aria-label="Build">
-                            <h2>Build</h2>
-                            <div className="button-row">
-                                <button
-                                    aria-pressed={buildMode === 'road'}
-                                    disabled={legal.roads.length === 0}
-                                    title="1 wood, 1 brick"
-                                    onClick={() => toggleMode('road')}
-                                >Road <CostDots cost={ROAD_COST} /></button>
-                                <button
-                                    aria-pressed={buildMode === 'settlement'}
-                                    disabled={legal.settlements.length === 0}
-                                    title="1 wood, 1 brick, 1 wheat, 1 sheep"
-                                    onClick={() => toggleMode('settlement')}
-                                >Settlement <CostDots cost={SETTLEMENT_COST} /></button>
-                                <button
-                                    aria-pressed={buildMode === 'city'}
-                                    disabled={legal.cities.length === 0}
-                                    title="3 ore, 2 wheat"
-                                    onClick={() => toggleMode('city')}
-                                >City <CostDots cost={CITY_COST} /></button>
-                            </div>
-                        </section>
-                        <TradePanel mine={mine} bank={game.bank} send={send} />
-                        {!game.trade_offer && <PlayerTradePanel mine={mine} send={send} />}
-                    </>
-                )}
-
-                <DevCardsPanel
-                    cards={mine.dev_cards ?? []}
-                    playable={legal.playable_dev_cards}
-                    canBuy={legal.can_buy_dev_card}
-                    deckCount={game.dev_deck_count}
-                    send={send}
-                />
 
                 <SideTabs
                     onOpen={openTab}
@@ -315,22 +347,44 @@ export const GameScreen = ({ state, mine, room, onReview, gameOver, gameOverAgai
             </aside>
 
             <footer className="handbar">
-                <div className="hand-side left">
-                    {changes.roll && <RollGains key={changes.rollCount} gains={changes.roll.ownGains} />}
+                <div className="popups">
+                    {!game.is_game_over && (popup || (hint && (
+                        <p className="board-hint">
+                            {hint}
+                            {placing && <button className="link" onClick={() => setBuildMode(null)}>Cancel</button>}
+                        </p>
+                    )))}
                 </div>
-                <ResourceCards resources={mine.resources} />
-                <div className="hand-side">
-                    {canRoll && (
-                        <button className="primary big" title="Shortcut: R" onClick={() => send('roll_dice')}>
-                            Roll dice
-                        </button>
-                    )}
-                    {canEndTurn && (
-                        <button
-                            className="primary big"
-                            title="Shortcut: E"
-                            onClick={() => { setBuildMode(null); send('end_turn'); }}
-                        >End turn</button>
+                {changes.roll && <RollGains key={changes.rollCount} gains={changes.roll.ownGains} />}
+                <div className="hand-row">
+                    <ResourceCards resources={mine.resources} />
+                    <DevCards
+                        cards={mine.dev_cards ?? []}
+                        playable={legal.playable_dev_cards}
+                        send={send}
+                        onChoose={open}
+                    />
+                </div>
+                <ActionBar
+                    active={canEndTurn}
+                    legal={legal}
+                    hand={mine.resources}
+                    deckCount={game.dev_deck_count}
+                    color={PLAYER_COLORS[players[mine.seat].color]}
+                    buildMode={placing}
+                    trading={choice === 'trade'}
+                    canTrade={!offer}
+                    onBuild={toggleMode}
+                    onBuyCard={() => { open(null); send('buy_dev_card'); }}
+                    onTrade={() => open(choice === 'trade' ? null : 'trade')}
+                />
+                <div className="turn-button">
+                    {canRoll ? (
+                        <button className="primary big" title="Shortcut: R" onClick={() => send('roll_dice')}>Roll dice</button>
+                    ) : canEndTurn ? (
+                        <button className="primary big" title="Shortcut: E" onClick={endTurn}>End turn</button>
+                    ) : !game.is_game_over && (
+                        <p className="turn-wait">{isMyTurn ? 'Your turn' : <>Waiting for <b>{players[game.current_seat].name}</b></>}</p>
                     )}
                 </div>
             </footer>

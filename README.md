@@ -54,7 +54,9 @@ engine ([docs/bot-zoo.md](docs/bot-zoo.md)).
 If a player leaves, anyone can hand their seat to a bot, and they can take it back by name.
 
 After each roll the board lights up the tiles that produced and shows who got how many cards.
-The side panel keeps a histogram of the dice totals and a log in the players' colours.
+The hand, the actions with their prices and the turn button share the lower bar. What the game asks
+of you (an offer, a discard, whom to rob) pops up over the board. The side panel keeps a histogram
+of the dice totals and a log in the players' colours.
 Shortcuts in the game: `R` rolls, `E` ends the turn, `Esc` leaves build mode.
 
 ## Running
